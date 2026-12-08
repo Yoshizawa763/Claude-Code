@@ -11,7 +11,7 @@
   const LEN_L = [['5', '約5分'], ['15', '約15分'], ['30', '約30分'], ['60', '約1時間'], ['result', '結果だけ']];
 
   let store = { set: { sex: '', mode: 'normal', len: '5', pref: '' }, count: 0, S: null, theme: '' };
-  let S = null, view = 'title', speed = 1, paused = false, timer = null, cutQ = [], logN = 14, menuOpen = false;
+  let S = null, view = 'title', speed = 1, paused = false, timer = null, cutQ = [], popQ = [], carKey = '', logN = 14, menuOpen = false;
   let coh = null, cohRun = null, cohP = 0, funnel = null, funnelRun = 0, decKey = '', sceneKey = '', allocKey = '';
 
   function save() { try { store.S = S; localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { } }
@@ -119,7 +119,7 @@ ${S && S.dead ? `<section class="panel"><h2>前回の人生</h2><p>${esc(S.name.
   }
   const MODALS = {
     privacy: ['プライバシーポリシー', '<p>このゲームは、遊んだ内容をあなたのブラウザの中（localStorage）にだけ保存します。名前・人生の記録・設定を、外部のサーバーに送ることはありません。ブラウザの保存データを消すと、記録も消えます。</p>'],
-    guide: ['ご利用案内', '<p>無料で遊べるシミュレーションゲームです。結果はモデル上の試算で、実在の人物・会社・進路を予測するものではありません。就職や転職の判断に使わないでください。</p><p>人物・会社・出来事はすべて架空です。ファームの名前も架空で、実在の会社とは関係ありません。</p>'],
+    guide: ['ご利用案内', '<p>無料で遊べるシミュレーションゲームです。結果はモデル上の試算で、実在の人物・会社・進路を予測するものではありません。就職や転職の判断に使わないでください。</p><p>人物・会社・出来事はすべて架空です。ファームの名前は実在の会社をもじった架空のもので、実在の会社とは関係ありません。</p>'],
     tokusho: ['特定商取引法に基づく表記', '<p>このゲームは無料で、商品やサービスの販売を行っていません。そのため、特定商取引法に基づく表記の対象となる取引はありません。</p>'],
     voice: ['ご意見・ご提案', '<p>いまはゲームの中からご意見を送る仕組みがありません。共有されたページのコメント機能などでお知らせください。</p>']
   };
@@ -166,7 +166,7 @@ ${S && S.dead ? `<section class="panel"><h2>前回の人生</h2><p>${esc(S.name.
 <div><dt>平均寿命（${S.sex === 'm' ? '男性' : '女性'}）</dt><dd>${life}年<small>令和5年簡易生命表 ${badge('実測')}</small></dd></div>
 <div><dt>素質</dt><dd>${pot ? '？？？' : '表に出ません'}<small>${pot ? '人生の中で、少しずつ分かっていきます' : '通常モード'}</small></dd></div>
 </dl>
-<p class="note" style="margin-top:14px">人物・会社・出来事はすべて架空です。ファームの名前も架空で、実在の会社とは関係ありません。</p>
+<p class="note" style="margin-top:14px">人物・会社・出来事はすべて架空です。ファームの名前は実在の会社をもじった架空のもので、実在の会社とは関係ありません。</p>
 </div></article>
 <div class="row" style="margin-top:14px"><button class="btn" id="quit">やめる</button><button class="btn pri" id="go" style="flex:1">人生を始める</button></div></div></div>`;
     const show = () => { const d = document.getElementById('birthDoc'), k = document.getElementById('skipSpin'); if (d) d.hidden = false; if (k) k.hidden = true; };
@@ -176,7 +176,7 @@ ${S && S.dead ? `<section class="panel"><h2>前回の人生</h2><p>${esc(S.name.
     document.getElementById('quit').onclick = () => { S = store.S && !store.S.dead ? store.S : null; renderTitle(); };
     document.getElementById('go').onclick = () => {
       store.count++; save();
-      if (S.len === 'result') { CL.runToEnd(S); save(); startCohort(); endLife(true); return; }
+      if (S.len === 'result') { CL.runToEnd(S); S.pop = []; save(); startCohort(); endLife(true); return; }
       renderPlay();
     };
   }
@@ -191,18 +191,20 @@ ${S && S.dead ? `<section class="panel"><h2>前回の人生</h2><p>${esc(S.name.
   function stopTimer() { clearTimeout(timer); timer = null; }
   function loop() {
     stopTimer();
-    if (view !== 'play' || paused || cutQ.length || (S.dec && !S.decMin) || S.dead) return;
+    if (view !== 'play' || paused || cutQ.length || popQ.length || (S.dec && !S.decMin) || S.dead) return;
     timer = setTimeout(() => { CL.step(S); after(); loop(); }, msPerYear());
   }
   function after() {
     if (S.cut.length) { cutQ.push(...S.cut); S.cut = []; }
+    if (S.pop && S.pop.length) { if (!store.popOff) popQ.push(...S.pop); S.pop = []; }
     save(); upd();
-    if (cutQ.length) showCut();
+    if (popQ.length) showPop();
+    else if (cutQ.length) showCut();
     else if (S.dead) endLife();
   }
   function renderPlay() {
     view = 'play'; document.body.classList.add('wide'); window.scrollTo(0, 0);
-    decKey = ''; sceneKey = ''; logN = 14; menuOpen = false;
+    decKey = ''; sceneKey = ''; carKey = ''; logN = 14; menuOpen = false; popQ = [];
     const sp = [1, 2, 4, 8, 12, 16];
     app.innerHTML = `<div class="bar0"><div class="wrap" style="position:relative">
 <div class="ageRow"><b id="age"></b><span id="meta"></span></div><div class="prog"><i id="progI"></i></div>
@@ -218,6 +220,7 @@ ${S && S.dead ? `<section class="panel"><h2>前回の人生</h2><p>${esc(S.name.
 <section class="panel"><h2>人生の記録 <small>新しい順</small></h2><ol class="log" id="log"></ol><button class="link" id="more">以前の記録をもっと見る</button></section>
 </main><aside>
 <section class="idc" id="idc"></section>
+<section class="panel"><h2>キャリアの年表</h2><div id="car"></div></section>
 <section class="panel" id="talBox" ${S.mode === 'potential' ? '' : 'hidden'}></section>
 <section class="panel"><h2>家族と暮らし</h2><div class="fam" id="fam"></div></section>
 <section class="panel"><h2>人生地図 <small>1マス＝1年</small></h2><div class="lmap" id="lmap"></div><div class="mapleg"><span>0歳</span><span>濃いほど上の職位でコンサルをしていた年</span><span>99歳</span></div></section>
@@ -226,7 +229,7 @@ ${S && S.dead ? `<section class="panel"><h2>前回の人生</h2><p>${esc(S.name.
 </aside></div></div>`;
     app.querySelectorAll('.sp[data-s]').forEach(b => b.onclick = () => { speed = +b.dataset.s; paused = false; app.querySelectorAll('.sp[data-s]').forEach(x => x.setAttribute('aria-pressed', x === b)); updPause(); loop(); });
     document.getElementById('pause').onclick = () => { paused = !paused; updPause(); loop(); };
-    document.getElementById('toDec').onclick = () => { if (S.dec && !S.decMin) return; S.decMin = 0; let n = 0; while (!S.dead && !S.dec && n++ < 120) { CL.step(S); if (S.cut.length) break; } after(); loop(); };
+    document.getElementById('toDec').onclick = () => { if (S.dec && !S.decMin) return; S.decMin = 0; let n = 0; while (!S.dead && !S.dec && n++ < 120) { CL.step(S); if (S.cut.length || (!store.popOff && S.pop && S.pop.length)) break; } after(); loop(); };
     document.getElementById('autoBtn').onclick = () => { S.auto = S.auto ? 0 : 1; if (S.auto && S.dec) CL.resolve(S, CL.autoIndex(S, S.dec), false); after(); loop(); };
     document.getElementById('themeBtn2').onclick = toggleTheme;
     document.getElementById('stopBtn').onclick = () => { save(); renderTitle(); };
@@ -239,8 +242,8 @@ ${S && S.dead ? `<section class="panel"><h2>前回の人生</h2><p>${esc(S.name.
   function drawMenu() {
     const m = document.getElementById('menu');
     if (!menuOpen) { m.innerHTML = ''; return; }
-    m.innerHTML = `<div class="menu" role="menu"><button data-a="title">最初の画面へ（保存して中断）</button><button data-a="quit">この人生をやめる</button><button data-a="stats">統計と出典</button></div>`;
-    m.querySelectorAll('button').forEach(b => b.onclick = () => { menuOpen = false; const a = b.dataset.a; if (a === 'title') { save(); renderTitle(); } else if (a === 'quit') { S = null; save(); renderTitle(); } else { save(); location.hash = 'stats'; } });
+    m.innerHTML = `<div class="menu" role="menu"><button data-a="title">最初の画面へ（保存して中断）</button><button data-a="quit">この人生をやめる</button><button data-a="pop">転機で画面を止める：${store.popOff ? 'オフ' : 'オン'}</button><button data-a="stats">統計と出典</button></div>`;
+    m.querySelectorAll('button').forEach(b => b.onclick = () => { menuOpen = false; const a = b.dataset.a; if (a === 'pop') { store.popOff = !store.popOff; save(); return; } if (a === 'title') { save(); renderTitle(); } else if (a === 'quit') { S = null; save(); renderTitle(); } else { save(); location.hash = 'stats'; } });
   }
   function updPause() { const b = document.getElementById('pause'); if (b) { b.textContent = paused ? '▶' : '❚❚'; b.setAttribute('aria-label', paused ? '再生' : '一時停止'); } }
 
@@ -272,7 +275,7 @@ ${S && S.dead ? `<section class="panel"><h2>前回の人生</h2><p>${esc(S.name.
     const skill = Math.round(CL.avgAb(S));
     const st = [['健康', S.st.health], ['幸福', S.st.happy], ['実力', skill], ['関係', S.st.rel]];
     document.getElementById('st4').innerHTML = st.map(x => `<div>${x[0]}<b>${Math.round(x[1])}</b><div class="mbar"><i style="width:${Math.round(x[1])}%"></i></div></div>`).join('');
-    updAlloc(); updAb(); updDec(); updLog(); updCard(c); updTal(); updFam(); updMap(); updCurve(); updTbl();
+    updAlloc(); updAb(); updDec(); updLog(); updCard(c); updTal(); updFam(); updMap(); updCurve(); updTbl(); updCar();
   }
   function allocLabels() {
     if (S.job.kind === 'consult') return [['work', '稼働', '実力↑ 健康が少し↓'], ['study', '研鑽', '知識↑ 実力↓'], ['rest', '休養', '健康↑ 実力↓'], ['social', '人間関係', '関係↑ 幸福↑ 実力↓']];
@@ -425,6 +428,55 @@ ${d.opts.map((o, i) => `<button class="opt" data-i="${i}"><span class="n">${i + 
   }
 
   /* ============ 演出と終わり ============ */
+  /* ---------- キャリア ---------- */
+  const KIND = { job: ['就職', 'b'], in: ['コンサル入社', 'c'], fmove: ['ファーム移籍', 'c'], out: ['退社', 'n'], move: ['転職', 'b'], up: ['昇格', 'up'], down: ['降格', 'dn'], pip: ['PIP', 'dn'], ok: ['PIP解除', 'up'], ret: ['引退', 'n'] };
+  const ktag = k => { const v = KIND[k] || [k, 'n']; return `<span class="ktag kt-${v[1]}">${v[0]}</span>`; };
+  function ft(m) { return m.f && m.t ? `<span>${esc(m.f)}</span><i>→</i><b>${esc(m.t)}</b>` : m.t ? `<b>${esc(m.t)}</b>` : m.f ? `<span>${esc(m.f)}</span>` : ''; }
+  function timeline(S, compact) {
+    const car = S.car || [], segs = [];
+    car.forEach(m => { if (m.seg) { if (segs.length) segs[segs.length - 1].to = m.a; segs.push({ k: m.seg, from: m.a, o: m.o }); } });
+    if (!segs.length) return '<p class="note">まだ働き始めていません。</p>';
+    segs[segs.length - 1].to = S.age + (S.dead ? 0 : 1);
+    const a0 = Math.min(18, segs[0].from), a1 = Math.max(S.dead ? S.age : 70, S.age + 1);
+    const x = a => Math.max(0, Math.min(100, (a - a0) / (a1 - a0) * 100));
+    const w = 100 / (a1 - a0);
+    const ticks = []; for (let a = Math.ceil(a0 / 10) * 10; a <= a1; a += 10) ticks.push(a);
+    const mk = car.filter(m => ['up', 'down', 'pip', 'ok'].includes(m.k)).map(m => `<b class="mk mk-${m.k === 'up' || m.k === 'ok' ? 'up' : 'dn'}" style="left:${x(m.a) + w / 2}%">${m.k === 'up' ? '▲' : m.k === 'ok' ? '△' : m.k === 'pip' ? '●' : '▼'}</b>`).join('');
+    return `<div class="ctl" role="img" aria-label="${esc(segs.map(s => `${s.from}〜${s.to}歳 ${s.o || ''}`).join('、'))}"><div class="ctl-mk">${mk}</div><div class="ctl-bar">${segs.map(s => `<i class="sg sg-${s.k}" style="left:${x(s.from)}%;width:${x(s.to) - x(s.from)}%"></i>`).join('')}</div><div class="ctl-ax">${ticks.map(a => `<span style="left:${x(a)}%">${a}</span>`).join('')}</div></div>${compact ? '' : '<div class="ctl-lg"><span><i class="sg-c"></i>コンサル</span><span><i class="sg-b"></i>事業会社・ファンドなど</span><span><i class="sg-o"></i>独立・その他</span><span><b class="mk-up">▲</b>昇格</span><span><b class="mk-dn">▼</b>降格</span><span><b class="mk-dn">●</b>PIP</span></div>'}`;
+  }
+  function careerSum(S) {
+    const c = S.cons, f0 = c.firms[0], fl = c.firms[c.firms.length - 1];
+    const f = (k, v, s) => `<div><dt>${k}</dt><dd>${v}${s ? `<small>${s}</small>` : ''}</dd></div>`;
+    const inNow = S.job.kind === 'consult';
+    return `<dl class="cfacts">
+${f('コンサル入社', c.entry ? `${c.startAge}歳・${esc(c.entry)}` : 'まだ', c.entry ? `${esc(f0.org)}（${esc(D.CATS[f0.cat].sh)}）` : 'どこかで必ず入ります')}
+${f('コンサル退社', !c.entry ? '—' : inNow ? '在籍中' : c.endAge ? `${c.endAge}歳` : '—', c.entry ? (inNow ? `${esc(S.job.org)}・通算${c.years}年` : `${esc(c.lastFirm || fl.org)}・通算${c.years}年`) : '')}
+${f('コンサルの最高職位', c.maxRank >= 0 ? esc(D.RANKS[c.maxRank]) + (S.flags.top ? '（代表）' : '') : '—', c.firms.length > 1 ? `在籍${c.firms.length}社` : '')}
+${f('事業会社の最高職位', S.biz ? esc(S.biz.t) : '—', S.biz ? `${esc(S.biz.o)}・${S.biz.a}歳` : '')}
+</dl>`;
+  }
+  function carList(car) { return `<ol class="clist">${car.map(m => `<li><span class="a">${m.a}歳</span>${ktag(m.k)}<b>${esc(m.h)}</b>${ft(m) ? `<small>${ft(m)}</small>` : ''}</li>`).join('')}</ol>`; }
+  function updCar() {
+    const el = document.getElementById('car'); if (!el) return;
+    const k = (S.car || []).length + ':' + S.age; if (k === carKey) return; carKey = k;
+    const car = (S.car || []).slice(-6).reverse();
+    el.innerHTML = careerSum(S) + timeline(S, false) + (car.length ? `<h3 class="note" style="margin:12px 0 0">最近の転機</h3>${carList(car)}` : '');
+  }
+  function showPop() {
+    stopTimer();
+    const items = popQ.splice(0);
+    const el = document.createElement('div'); el.className = 'popm'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', '人生の転機');
+    el.innerHTML = `<div class="pcard"><p class="ph">${items[0].a}歳 · 人生の転機</p>${items.map(m => `<div class="pi">${ktag(m.k)}<h3>${esc(m.h)}</h3>${ft(m) ? `<p class="ft">${ft(m)}</p>` : ''}${m.o ? `<p class="po">${esc(m.o)}</p>` : ''}${m.s ? `<p class="ps">${esc(m.s)}</p>` : ''}</div>`).join('')}
+<div class="pmini">${careerSum(S)}${timeline(S, true)}</div>
+<div class="row"><button class="btn" id="popOff">このあと止めない</button><button class="btn pri" id="popGo">続ける</button></div></div>`;
+    document.body.appendChild(el);
+    const go = () => { el.remove(); document.removeEventListener('keydown', kd, true); if (cutQ.length) showCut(); else if (S.dead) endLife(); else loop(); };
+    const kd = e => { if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); go(); } };
+    document.addEventListener('keydown', kd, true);
+    el.querySelector('#popGo').onclick = go;
+    el.querySelector('#popOff').onclick = () => { store.popOff = true; save(); go(); };
+    el.querySelector('#popGo').focus();
+  }
   function showCut() {
     stopTimer();
     if (!cutQ.length) { if (S.dead) endLife(); else loop(); return; }
@@ -519,7 +571,8 @@ ${d.opts.map((o, i) => `<button class="opt" data-i="${i}"><span class="n">${i + 
 <dl class="facts res3">
 ${fact('最高到達段階', esc(D.STAGES[S.maxStage]))}
 ${fact('コンサル在籍年数', c.years ? `${c.years}年` : '—', c.years ? `${c.startAge}〜${c.endAge || S.age}歳` : '')}
-${fact('最高職位', c.maxRank >= 0 ? esc(D.RANKS[c.maxRank]) + (S.flags.top ? '（代表）' : '') : '—')}
+${fact('コンサルの最高職位', c.maxRank >= 0 ? esc(D.RANKS[c.maxRank]) + (S.flags.top ? '（代表）' : '') : '—')}
+${fact('事業会社の最高職位', S.biz ? esc(S.biz.t) : '—', S.biz ? esc(S.biz.o) : '')}
 ${fact('入り方', esc(c.entry || '—'))}
 ${fact('在籍したファーム', esc(firms || '—'))}
 ${fact('最後の仕事', esc(CL.jobLabel(S) || '—'))}
@@ -538,6 +591,7 @@ ${fact('コンサル後の歩み', esc(postC))}
 </dl></div></article>
 <div class="stick"><button class="btn" id="shareBtn">共有する</button><button class="btn pri" id="again1">もう一度生まれる</button></div>
 <button class="btn" id="replay" style="margin-top:14px">最期の場面をもう一度見る</button>
+<section class="panel"><h2>キャリアの年表</h2>${careerSum(S)}${timeline(S, false)}${(S.car || []).length ? carList(S.car) : ''}</section>
 <section class="panel"><div class="ep"><h2>「${esc(S.ep)}」</h2><p>${esc(S.af)}</p></div>
 <h3 style="margin-top:16px">この段階まで届く頻度 ${badge('モデル')}</h3><p>${reachP == null ? `同じ条件の試行を計算しています…${Math.round(cohP * 100)}%` : `同じ条件で生まれた${man(coh.n)}人のうち、「${esc(D.STAGES[S.maxStage])}」以上に届いたのは<b>${(reachP * 100).toFixed(reachP < 0.01 ? 2 : 1)}%</b>でした。`}</p>
 <h3 style="margin-top:16px">この人生の重大な出来事</h3><ol class="big5">${pickBig.map(l => `<li><span>${l.a}歳</span>${esc(l.t)}</li>`).join('')}</ol></section>
@@ -555,7 +609,7 @@ ${S.mode === 'potential' ? `<details class="panel" open><summary>素質と成長
     document.getElementById('again1').onclick = document.getElementById('again2').onclick = () => startBirth();
     document.getElementById('samePref').onclick = () => startBirth(S.pref);
     document.getElementById('replay').onclick = () => { cutQ = [lastCut()]; showCutThen(() => { }); };
-    const shareText = `「${S.ep}」\n${S.name.join(' ')}（${S.birthYear}–${S.birthYear + S.age}、${S.pref}生まれ）\n最高到達：${D.STAGES[S.maxStage]}${c.years ? `／コンサル在籍${c.years}年` : ''}\n${S.af}\n— コンサル人生スロット（人物・出来事は架空）`;
+    const shareText = `「${S.ep}」\n${S.name.join(' ')}（${S.birthYear}–${S.birthYear + S.age}、${S.pref}生まれ）\n${c.startAge}歳でコンサルに${c.entry}入社／最高職位：${D.RANKS[Math.max(0, c.maxRank)]}${c.years ? `／在籍${c.years}年` : ''}${S.biz ? `／事業会社では${S.biz.t}` : ''}\n${S.af}\n— コンサル人生スロット（人物・出来事は架空）`;
     const openShare = () => { const p = document.getElementById('sharePanel'); p.hidden = false; document.getElementById('shareText').textContent = shareText; p.scrollIntoView({ block: 'center' }); };
     document.getElementById('shareBtn').onclick = openShare; document.getElementById('share2').onclick = openShare;
     document.getElementById('copy').onclick = () => { const st = document.getElementById('copied'); try { navigator.clipboard.writeText(shareText).then(() => { st.textContent = 'コピーしました'; }, () => { st.textContent = 'コピーできませんでした。文章を選んでコピーしてください'; }); } catch (e) { st.textContent = 'コピーできませんでした。文章を選んでコピーしてください'; } };
@@ -588,7 +642,7 @@ ${S.mode === 'potential' ? `<details class="panel" open><summary>素質と成長
   }
   window.addEventListener('hashchange', () => { if (location.hash === '#stats') renderStats(); else if (view === 'stats') renderTitle(); });
   document.addEventListener('keydown', e => {
-    if (view !== 'play' || e.target.tagName === 'SELECT' || e.metaKey || e.ctrlKey) return;
+    if (view !== 'play' || e.target.tagName === 'SELECT' || e.metaKey || e.ctrlKey || document.querySelector('.popm')) return;
     if (S.dec && !S.decMin && /^[1-4]$/.test(e.key) && +e.key <= S.dec.opts.length) { e.preventDefault(); choose(+e.key - 1); }
     else if (e.key === ' ' && !document.querySelector('.cut') && e.target.tagName !== 'BUTTON') { e.preventDefault(); paused = !paused; updPause(); loop(); }
   });

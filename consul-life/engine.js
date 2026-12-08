@@ -39,11 +39,29 @@
     else S[k] = clamp((S[k] || 0) + d, 0, 100);
   }
   function cut(S, t, sub) { if (!S.q) S.cut.push({ a: S.age, t, s: sub || '' }); }
+  // キャリアの転機。k: job 就職 / in 入社 / move 転職 / fmove ファーム移籍 / out 退社 / up 昇格 / down 降格 / pip PIP / ok PIP解除 / ret 引退
+  const BIZ = ['corp', 'gov', 'pe', 'startup', 'founder'];
+  function bizLv(kind, rank) { return kind === 'pe' ? rank + 2 : kind === 'founder' ? 5 : rank; }
+  function bizMax(S) {
+    const j = S.job; if (!BIZ.includes(j.kind)) return;
+    const lv = bizLv(j.kind, j.rank || 0);
+    if (!S.biz || lv > S.biz.lv) S.biz = { lv, t: j.title, o: j.org, a: S.age };
+  }
+  function mile(S, k, h, x) {
+    if (S.q) return;
+    x = x || {};
+    const m = { a: S.age, k, h, f: x.f || '', t: x.t || '', o: x.o || '', s: x.s || '', c: x.c || '' };
+    if (x.seg) m.seg = x.seg;
+    S.car = S.car || []; S.car.push(m);
+    S.pop = S.pop || []; S.pop.push(m);
+  }
+  const segOf = S => S.job.kind === 'consult' ? 'c' : BIZ.includes(S.job.kind) ? 'b' : S.job.kind === 'retired' ? 'r' : S.job.kind === 'none' ? 'n' : 'o';
+  CL.mile = mile; CL.bizMax = bizMax;
   const avgAb = S => AB.reduce((s, k) => s + S.ab[k], 0) / AB.length;
   const consulting = S => S.job.kind === 'consult';
   const firstName = S => S.name[1];
   const talOf = (S, k) => (k === 'present' || k === 'facil') ? S.tal.social : k === 'industry' ? (S.tal.brain + S.tal.social) / 2 : S.tal.brain;
-  Object.assign(CL, { L, ch, cut, avgAb, consulting });
+  Object.assign(CL, { L, ch, cut, avgAb, consulting, segOf });
 
   /* ---------- 生まれる ---------- */
   CL.newLife = function (o) {
@@ -82,7 +100,7 @@
     S.fam = { father: { age: fa, alive: 1 }, mother: { age: ma, alive: 1 }, spouse: null, kids: [], gk: 0, divorced: 0 };
     S.aspire = 0; S.stage = 0; S.maxStage = 0; S.map = [];
     S.happyMax = { v: 0, a: 0 };
-    S.flags = {}; S.seen = {}; S.pend = []; S.log = []; S.cut = []; S.dec = null; S.decMin = 0;
+    S.flags = {}; S.seen = {}; S.pend = []; S.log = []; S.cut = []; S.car = []; S.pop = []; S.biz = null; S.dec = null; S.decMin = 0;
     S.table = []; S.choices = [];
     S.dead = 0; S.death = null; S.lostYears = 0;
     S.auto = o.auto ? 1 : 0;
@@ -270,6 +288,9 @@
     if (!S.userAlloc && S.alloc === 'study') S.alloc = 'work';
     if (S.money.home === '実家' && chance(S, 0.5)) S.money.home = '賃貸';
     L(S, `${S.job.org}で働き始めました。`, 1);
+    bizMax(S);
+    const first = S.post.length === 1;
+    mile(S, first ? 'job' : 'move', first ? `${S.job.org}に就職` : `${S.job.org}に再就職`, { t: S.job.title, o: S.job.org, s: first ? (kind === 'gov' ? '公務員として、社会人の一歩目を踏み出しました。' : '事業会社で、社会人の一歩目を踏み出しました。') : '', seg: 'b' });
   }
 
   function work(S) {
@@ -348,7 +369,17 @@
     // Up or Out / 改善計画
     const maxY = [3, 3, 4, 4, 5];
     if (C.strict && r < 5 && S.job.ry > maxY[r]) { S.dec = mkDyn(S, 'upout', {}); return; }
-    if (!C.strict && S.evs.length >= 2 && S.evs.slice(-2).every(e => e === 0)) { S.dec = mkDyn(S, 'upout', { pip: 1 }); return; }
+    // PIP（改善計画）と降格
+    if (S.cons.pip) {
+      if (ev >= 2 || (ev === 1 && chance(S, 0.5))) { S.cons.pip = 0; mile(S, 'ok', 'PIPを抜けました', { t: D.RANKS[r], o: S.job.org, s: '改善計画の期間を終え、通常の評価に戻りました。' }); L(S, '改善計画（PIP）の対象から外れました。', 1); }
+      else { S.cons.pip = 0; S.dec = mkDyn(S, 'upout', { pip: 1 }); return; }
+    } else if (ev === 0 && r >= 1 && !S.flags.adv && (S.evs.slice(-2, -1)[0] <= 1 || chance(S, 0.2)) && chance(S, 0.17)) {
+      S.cons.pip = 1; S.cons.pips = (S.cons.pips || 0) + 1;
+      L(S, '評価が最低となり、改善計画（PIP）の対象になりました。', 1); ch(S, 'happy', -6); ch(S, 'conf', -8);
+      mile(S, 'pip', 'PIP（改善計画）の対象に', { t: D.RANKS[r], o: S.job.org, s: '「半年で改善が見えなければ、次の道を考えてほしい」と告げられました。' });
+      return;
+    }
+    if (!C.strict && r >= 3 && r <= 4 && S.job.ry >= 2 && S.evs.length >= 2 && S.evs.slice(-2).every(e => e <= 1) && chance(S, 0.35)) { demote(S, 'ふたつ続けて評価が振るわず、職位がひとつ下がりました。'); return; }
     // 燃え尽き
     if (S.fatigue >= 85 && S.st.health < 55 && chance(S, 0.5)) { S.dec = mkDyn(S, 'burnout', {}); return; }
     // 辞めたくなる夜
@@ -373,19 +404,30 @@
     S.job.title = D.RANKS[r];
     setStage(S, stageOfRank(S));
     L(S, `${D.RANKS[r]}に昇進しました。`, r >= 3);
-    if (r === 3) cut(S, 'マネージャーに昇進しました。', 'はじめて、自分の名前でプロジェクトの計画書を出しました。');
-    if (r === 5) cut(S, 'パートナーに昇進しました。', '名刺の肩書きが変わった日、母に電話をしました。');
+    mile(S, 'up', `${D.RANKS[r]}に昇格`, { f: D.RANKS[r - 1], t: D.RANKS[r], o: S.job.org, c: 'コンサル', s: r === 3 ? 'はじめて、自分の名前でプロジェクトの計画書を出しました。' : r === 5 ? '名刺の肩書きが変わった日、母に電話をしました。' : '' });
     ch(S, 'happy', 4); ch(S, 'conf', 8);
   }
   CL.promote = promote;
+  function demote(S, why) {
+    const r = S.job.rank; if (r <= 0) return;
+    S.job.rank--; S.job.ry = 0; S.job.title = D.RANKS[S.job.rank];
+    L(S, `${D.RANKS[S.job.rank]}に降格しました。`, 1); ch(S, 'happy', -6); ch(S, 'conf', -8);
+    S.cons.downs = (S.cons.downs || 0) + 1;
+    mile(S, 'down', `${D.RANKS[S.job.rank]}に降格`, { f: D.RANKS[r], t: D.RANKS[S.job.rank], o: S.job.org, c: 'コンサル', s: why || '' });
+  }
+  CL.demote = demote;
 
   function joinConsult(S, cat, entry, rank) {
     const C = D.CATS[cat];
+    const pj = !['none', 'retired', 'consult'].includes(S.job.kind) ? S.job : S.lastJob && S.lastJob.k !== 'consult' ? { kind: S.lastJob.k, org: S.lastJob.org, title: S.lastJob.t } : null;
+    const prev = pj ? `${pj.org}（${pj.title}）` : '';
     const org = pick(S, C.firms.filter(f => !S.cons.firms.some(x => x.org === f)).concat(C.firms).slice(0, C.firms.length));
     if (!S.userAlloc && S.alloc === 'study') S.alloc = 'work';
     S.job = { kind: 'consult', cat, org, rank: rank || 0, ry: 0, inc: 0, started: 1, title: D.RANKS[rank || 0], from: S.age };
     if (!S.cons.entry) { S.cons.entry = entry; S.cons.startAge = S.age; }
+    const moved = S.cons.firms.length > 0 && S.cons.endAge === S.age && S.cons.lastFirm;
     S.cons.firms.push({ org, cat, from: S.age, rank: rank || 0 });
+    if (S.cons.endAge) S.cons.endAge = null;
     if ((rank || 0) > S.cons.maxRank) S.cons.maxRank = rank || 0;
     S.aspire = 1; setStage(S, 1); setStage(S, stageOfRank(S));
     S.flags.unlock = 1;
@@ -394,19 +436,27 @@
     S.fatigue = Math.max(S.fatigue, 25);
     const msg = `${org}（${C.n}）に${entry}で入社しました。職位は${D.RANKS[rank || 0]}です。`;
     L(S, msg, 1);
-    cut(S, `${org}に入社しました。`, entry === '新卒' ? '配属初日、机の上には分厚い業界レポートが積まれていました。' : '前の会社の名刺入れを、引き出しの奥にしまいました。');
+    if (moved) mile(S, 'fmove', `${C.sh}の${org}へ移籍`, { f: S.cons.lastFirm, t: D.RANKS[rank || 0], o: `${org}（${C.n}）`, c: 'コンサル', s: 'ファームを移り、また一から信頼を積み直します。', seg: 'c' });
+    else mile(S, 'in', S.cons.firms.length > 1 ? `${C.sh}の${org}に出戻り入社` : `${C.sh}の${org}に${entry}入社`, { f: entry === '新卒' ? '大学' : prev, t: D.RANKS[rank || 0], o: `${org}（${C.n}）`, c: 'コンサル', s: entry === '新卒' ? '配属初日、机の上には分厚い業界レポートが積まれていました。' : '前の会社の名刺入れを、引き出しの奥にしまいました。', seg: 'c' });
   }
   function leaveConsult(S, why) {
     S.cons.endAge = S.age;
     S.cons.lastFirm = S.job.org;
+    S.cons.pip = 0;
     L(S, why, 1);
+    mile(S, 'out', `${S.job.org}を退社`, { f: S.job.title, o: S.job.org, c: 'コンサル', s: `在籍${Math.max(1, S.age - (S.job.from || S.age))}年。コンサル在籍は通算${S.cons.years}年になりました。`, seg: 'n' });
   }
   CL.joinConsult = joinConsult; CL.leaveConsult = leaveConsult;
   CL.startOtherJob = startOtherJob;
 
   function setJob(S, kind, org, title, extra) {
+    const pk = S.job.kind, po = S.job.org, pt = S.job.title;
     S.job = Object.assign({ kind, org, title, rank: 0, ry: 0, inc: 0, started: 1, from: S.age }, extra || {});
     if (kind !== 'consult' && kind !== 'retired' && kind !== 'none') S.post.push({ k: kind, org, t: title, from: S.age });
+    bizMax(S);
+    if (kind === 'retired') mile(S, 'ret', '仕事を引退', { f: pt, o: po, s: '長く続けた仕事に区切りをつけました。', seg: 'r' });
+    else if (kind !== 'none' && kind !== 'consult') mile(S, 'move', kind === 'freelance' ? (title === '顧問' ? '独立して顧問に' : '独立してフリーランスに') : kind === 'founder' ? 'コンサルファームを創業' : kind === 'prof' ? '大学教員に転身' : kind === 'pol' ? '市議会議員に転身' : `${org}に転職`, { f: pk === 'none' || !po ? '' : `${po}（${pt}）`, t: title, o: org, c: BIZ.includes(kind) ? '事業会社' : '', seg: segOf(S) });
+
   }
   CL.setJob = setJob;
 
@@ -424,9 +474,19 @@
       const need = [27, 31, 36, 42, 50][j.rank];
       if (j.rank < 5 && a >= 26 + j.rank * 5 && j.ry >= 3 && chance(S, sig((sk - (need || 99) * 0.75) / 5) * 0.45 * (j.rank >= 3 ? 0.55 : 1) * (j.rank === 4 ? 0.3 : 1))) {
         j.rank++; j.ry = 0; j.title = ranks[j.rank]; L(S, `${j.title}に昇進しました。`, j.rank >= 3); ch(S, 'happy', 3);
+        bizMax(S); mile(S, 'up', `${j.title}に昇格`, { f: ranks[j.rank - 1], t: j.title, o: j.org, c: j.kind === 'gov' ? '役所' : '事業会社' });
+      }
+      if (j.kind === 'corp' && !j.yt && j.rank >= 3 && j.rank <= 4 && a >= 55 && a <= 57 && chance(S, j.big ? 0.6 : 0.3)) {
+        j.yt = 1; const old = j.title; j.title = `担当${old.replace('経営企画', '')}（役職定年）`;
+        L(S, `役職定年で、${old}の役職を外れました。`, 1); ch(S, 'happy', -4);
+        mile(S, 'down', '役職定年で役職を外れる', { f: old, t: j.title, o: j.org, c: '事業会社', s: '部下はいなくなり、年収も2割ほど下がりました。' });
+      }
+      if (!j.yt && j.kind === 'corp' && j.rank >= 2 && a < 55 && sk < 28 + j.rank * 4 && chance(S, 0.03)) {
+        const old = j.title; j.rank--; j.ry = 0; j.title = ranks[j.rank]; L(S, `${j.title}に降格しました。`, 1); ch(S, 'happy', -6);
+        mile(S, 'down', `${j.title}に降格`, { f: old, t: j.title, o: j.org, c: '事業会社', s: '組織の再編で、ポストがなくなりました。' });
       }
       const curve = Math.min(1, (a - 18) / 32);
-      j.inc = Math.round((j.kind === 'gov' ? 320 + 380 * curve : j.big ? 380 + 520 * curve : 290 + 260 * curve) * (1 + j.rank * 0.09) * (S.alloc === 'work' ? 1.04 : 1));
+      j.inc = Math.round((j.kind === 'gov' ? 320 + 380 * curve : j.big ? 380 + 520 * curve : 290 + 260 * curve) * (1 + j.rank * 0.09) * (S.alloc === 'work' ? 1.04 : 1) * (j.yt ? 0.8 : 1));
       if (chance(S, 0.35)) L(S, pick(S, D.FLAVOR.corp));
       // 中途でコンサルへ
       if (a >= 24 && a <= 42 && !S.dec) {
@@ -440,7 +500,7 @@
     }
     if (j.kind === 'pe') {
       const need = [40, 52, 62];
-      if (j.rank < 3 && j.ry >= 3 && chance(S, sig((sk - need[j.rank]) / 5) * 0.6)) { j.rank++; j.ry = 0; j.title = D.PE_RANKS[j.rank]; L(S, `ファンドで${j.title}に昇進しました。`, 1); }
+      if (j.rank < 3 && j.ry >= 3 && chance(S, sig((sk - need[j.rank]) / 5) * 0.6)) { j.rank++; j.ry = 0; j.title = D.PE_RANKS[j.rank]; L(S, `ファンドで${j.title}に昇進しました。`, 1); bizMax(S); mile(S, 'up', `${j.title}に昇格`, { f: D.PE_RANKS[j.rank - 1], t: j.title, o: j.org, c: '投資ファンド' }); }
       j.inc = [1500, 2300, 3500, 6000][j.rank];
       if (chance(S, 0.5)) L(S, pick(S, ['投資先の工場を視察し、経営陣と夜まで議論しました。', '投資の判断で、委員会の前夜は眠れませんでした。', '投資先の売却がまとまり、チームで小さく乾杯しました。']));
       if (j.ry > 4 && j.rank < 2 && chance(S, 0.18)) { setJob(S, 'corp', '投資先の会社', 'CFO', { rank: 4, big: 1 }); L(S, '投資先の会社に、CFOとして移りました。', 1); }
@@ -450,7 +510,7 @@
     if (j.kind === 'startup') {
       j.inc = 900;
       if (chance(S, Math.max(0.004, 0.015 + (sk - 50) * 0.001))) { const gain = Math.round(3000 + rng(S) * 40000); S.money.sav += gain; S.flags.ipo = 1; L(S, `会社が株式を上場しました。持ち株の価値は約${man(gain)}万円になりました。`, 1); cut(S, '会社が上場しました。', '鐘を鳴らした手が、少し震えていました。'); setJob(S, 'corp', j.org, '取締役', { rank: 5, big: 1 }); return; }
-      if (chance(S, 0.11)) { L(S, `${j.org}は資金が尽き、解散しました。`, 1); ch(S, 'happy', -8); S.job = { kind: 'none', org: '', title: '', rank: 0, ry: 0, inc: 0, started: 1 }; return; }
+      if (chance(S, 0.11)) { L(S, `${j.org}は資金が尽き、解散しました。`, 1); ch(S, 'happy', -8); mile(S, 'out', `${j.org}が解散`, { f: j.title, o: j.org, s: '資金が尽き、会社がなくなりました。', seg: 'n' }); S.job = { kind: 'none', org: '', title: '', rank: 0, ry: 0, inc: 0, started: 1 }; return; }
       if (chance(S, 0.5)) L(S, pick(S, ['資金調達のピッチで、30社に断られました。', '最初の大口顧客が決まり、オフィスで歓声が上がりました。', '採用面接を一日に8件こなしました。']));
       return;
     }
@@ -460,7 +520,7 @@
       j.size = Math.max(1, Math.round(j.size * (1 + clamp(g, -0.4, 0.6))));
       j.inc = Math.round(600 + j.size * 90 + g * 200);
       if (j.size >= 30 && !S.flags.fgrow) { S.flags.fgrow = 1; L(S, `自分で立ち上げたファームが、${j.size}人の規模になりました。`, 1); }
-      if (g < -0.6 && chance(S, 0.25)) { L(S, '大口の顧客を失い、ファームを畳みました。', 1); ch(S, 'happy', -10); S.job = { kind: 'freelance', org: 'フリーランス', title: '独立コンサルタント', rank: 0, ry: 0, inc: 0, started: 1 }; return; }
+      if (g < -0.6 && chance(S, 0.25)) { L(S, '大口の顧客を失い、ファームを畳みました。', 1); ch(S, 'happy', -10); mile(S, 'move', '自分のファームを畳み、フリーランスへ', { f: '代表', t: '独立コンサルタント', o: 'フリーランス', s: '大口の顧客を失いました。', seg: 'o' }); S.job = { kind: 'freelance', org: 'フリーランス', title: '独立コンサルタント', rank: 0, ry: 0, inc: 0, started: 1 }; return; }
       if (a >= 68 && chance(S, 0.3)) retireNow(S);
       return;
     }
