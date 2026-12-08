@@ -19,9 +19,9 @@
     body: S => '塾の先生から、私立中学の受験を勧められました。合格すれば進学の道は広がりますが、残りの小学生の時間は塾で埋まります。',
     opts: S => [{ t: '受験に挑む', s: '学力は伸びるが、費用は約200万円', a: S.cls >= 4 ? 3 : 1 }, { t: '地元の公立中学に進む', s: 'お金はかからないが、競争は少ない', a: 2 }, { t: '親とよく話し合う', s: '答えは家族で出す', a: 1 }],
     go: (S, i) => {
-      if (i === 0) { S.money.sav -= 200; ch(S, 'know', 8); ch(S, 'happy', -4); if (chance(S, 0.55 + (S.tal.brain - 5.5) * 0.06)) { S.edu.priv = true; return '受験を乗り越え、私立中学に合格しました。'; } return '第一志望には届かず、地元の中学に進むことになりました。'; }
+      if (i === 0) { S.money.sav -= 200; ch(S, 'know', 8); ch(S, 'happy', -4); const n = CL.jhsExam(S); return n ? `受験を乗り越え、${n}に合格しました。` : '受けた学校はすべて不合格でした。地元の公立中学に進みます。'; }
       if (i === 1) { ch(S, 'happy', 3); ch(S, 'rel', 2); return '受験はせず、地元の中学に進むことにしました。'; }
-      if (chance(S, 0.4)) { S.edu.priv = true; ch(S, 'know', 5); return '家族と話し合って受験を決め、私立中学に合格しました。'; }
+      if (chance(S, 0.4)) { ch(S, 'know', 5); const n = CL.jhsExam(S); return n ? `家族と話し合って受験を決め、${n}に合格しました。` : '家族と話し合って受験しましたが、合格には届きませんでした。'; }
       ch(S, 'rel', 3); return '家族と話し合い、地元の中学に進むことにしました。';
     }
   };
@@ -238,8 +238,8 @@
   E.offer = {
     cat: '大きな選択', title: '内定先を選ぶ',
     body: S => `就職活動が終わりました。手元にある内定は次のとおりです。どこで社会人の一歩目を踏み出しますか。`,
-    opts: (S, d) => d.offers.map(c => ({ t: `${D.CATS[c].n}に入る`, s: CAT_SUB[c], a: D.CATS[c].pres + 1 })).concat([{ t: '事業会社に就職する', s: 'コンサルの内定は辞退する。いつかまた機会は来る', a: 0.4 }]),
-    go: (S, i, d) => { if (i < d.offers.length) { CL.joinConsult(S, d.offers[i], '新卒', 0); return ''; } CL.startOtherJob(S, 'uni'); return 'コンサルの内定を辞退し、事業会社に就職しました。'; }
+    opts: (S, d) => d.offers.map(x => typeof x === 'string' ? { c: x } : x).map(x => ({ t: `${x.o ? x.o : D.CATS[x.c].n}（${D.CATS[x.c].sh}）に入る`, s: CAT_SUB[x.c], a: D.CATS[x.c].pres + 1 })).concat([{ t: d.biz ? `${d.biz.org}に就職する` : '事業会社に就職する', s: 'コンサルの内定は辞退する。いつかまた機会は来る', a: 0.4 }]),
+    go: (S, i, d) => { if (i < d.offers.length) { const x = typeof d.offers[i] === 'string' ? { c: d.offers[i] } : d.offers[i]; CL.joinConsult(S, x.c, '新卒', 0, x.o); return ''; } CL.startOtherJob(S, 'uni', d.biz); return `コンサルの内定を辞退し、${S.job.org}に就職しました。`; }
   };
   // 期限の年齢までにコンサルに入っていない人生に必ず出る、コンサルへの転身
   CL.turnCats = function (S) {
@@ -263,7 +263,9 @@
     go: (S, i, d) => {
       const sc = avgAb(S) * 0.5 + S.ab.logic * 0.25 + S.ab.industry * 0.25;
       const rank = S.age < 30 ? 1 : S.age < 36 ? (sc > 46 ? 2 : 1) : sc > 50 ? 3 : 2;
-      CL.joinConsult(S, d.cats[i], '中途', rank);
+      const o = pick(S, D.CATS[d.cats[i]].firms);
+      CL.exam(S, 'tenshoku', `${o}から内定`, [{ n: o, ok: true, w: `コンサル・${D.CATS[d.cats[i]].sh}` }]);
+      CL.joinConsult(S, d.cats[i], '中途', rank, o);
       return '';
     }
   };
@@ -277,16 +279,23 @@
       S.aspire = 1; if (S.maxStage < 1) S.maxStage = 1;
       const t = S.edu.uni ? S.edu.uni.t : 6;
       const sc = avgAb(S) * 0.5 + S.ab.logic * 0.25 + S.ab.industry * 0.25 + (S.cons.years ? 6 : 0);
-      const cats = D.CAT_ORDER.slice();
+      const cats = D.CAT_ORDER.slice(), res = [];
       for (const c of cats) {
         const K = D.CATS[c];
         const tm = t >= 6 ? 0.15 : Math.min(1, K.tm[t] * 1.6);
-        if (chance(S, sig((sc - (K.thr + 3)) / 5) * tm * 0.8)) {
+        const p = sig((sc - (K.thr + 3)) / 5) * tm * 0.8;
+        const ok = chance(S, p);
+        if (p < 0.03 && !ok && !(K.pres >= 4 && chance(S, 0.3))) continue;
+        const o = pick(S, K.firms);
+        res.push({ n: o, ok, w: `コンサル・${K.sh}` });
+        if (ok) {
           const rank = S.age < 30 ? 1 : S.age < 36 ? (sc > 46 ? 2 : 1) : sc > 56 ? 3 : 2;
-          CL.joinConsult(S, c, '中途', rank);
+          CL.exam(S, 'tenshoku', `${o}から内定`, res);
+          CL.joinConsult(S, c, '中途', rank, o);
           return '';
         }
       }
+      CL.exam(S, 'tenshoku', `${res.length}社すべて不採用`, res, '今の会社に残ります。');
       ch(S, 'conf', -5); return '何社か選考を受けましたが、どこにも通りませんでした。今の会社に残ることにしました。';
     }
   };

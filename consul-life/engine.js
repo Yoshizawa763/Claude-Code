@@ -205,23 +205,23 @@
     if (S.alloc === 'social') { f.facil += 0.5; f.present += 0.4; }
     growAb(S, a < 12 ? 1.2 : 1.8, f);
     if (a === 6) L(S, '小学校に入学しました。', 1);
-    else if (a === 12) L(S, S.edu.priv ? '受験を経て、私立の中学校に入学しました。' : '地元の公立中学校に入学しました。', 1);
-    else if (a === 15) {
+    else if (a === 12) {
+      if (S.edu.priv && S.edu.jhs) L(S, `${S.edu.jhs.n}に入学しました。`, 1);
+      else { S.edu.jhsPub = D.pubJhs(S.loc, rf(S)); L(S, `${S.edu.jhsPub}に入学しました。`, 1); }
+    } else if (a === 15) {
       const dev = clamp(Math.round(50 + (S.st.know - 35) * 0.35 + (S.tal.brain - 5.5) * 3 + (S.cls - 3) * 2 + (S.edu.priv ? 3 : 0) + norm(S) * 6), 35, 76);
-      const nm = dev >= 70 ? '県内屈指の進学校' : dev >= 62 ? '地域の進学校' : dev >= 54 ? '中堅の高校' : dev >= 46 ? '地元の高校' : '地元の高校（実業系）';
-      S.edu.hs = { dev, n: nm };
       S.edu.final = '中学校卒業';
-      L(S, `${nm}（偏差値${dev}）に入学しました。`, 1);
+      if (S.edu.priv && S.edu.jhs) {
+        S.edu.hs = { dev: Math.max(dev, [68, 63, 58, 53][S.edu.jhs.lv]), n: S.edu.jhs.hs, band: -1 };
+        L(S, `${S.edu.jhs.hs}に内部進学しました。`, 1);
+      } else hsExam(S, dev);
     } else if (a === 18) {
       if (!S.edu.path) S.edu.path = autoPath(S);
       S.edu.final = '高校卒業';
       if (S.edu.path === 'uni') {
         const sc = S.edu.hs.dev + (S.st.know - 50) * 0.15 + (S.tal.brain - 5.5) * 1.2 + norm(S) * 3.5;
         const t = sc >= 70 ? 0 : sc >= 65 ? 1 : sc >= 59 ? 2 : sc >= 54 ? 3 : sc >= 47 ? 4 : 5;
-        S.edu.uni = { t, n: D.TIERS[t].n };
-        L(S, `${D.TIERS[t].n}（${D.TIERS[t].d}）に進学しました。`, 1);
-        if (!D.METRO.includes(S.loc) && t <= 2 && chance(S, 0.6)) { S.loc = chance(S, 0.7) ? '東京都' : '大阪府'; L(S, `進学をきっかけに、${S.loc}で一人暮らしを始めました。`); }
-        S.money.home = '賃貸';
+        uniExam(S, t);
       } else if (S.edu.path === 'senmon') {
         L(S, '専門学校に進みました。', 1);
       } else {
@@ -229,6 +229,82 @@
         startOtherJob(S, 'hs');
       }
     } else if (a % 2 === 0 || chance(S, 0.4)) L(S, pick(S, a < 12 ? D.FLAVOR.kid : D.FLAVOR.teen));
+  }
+  /* ---------- 受験と就活 ---------- */
+  const rf = S => () => rng(S);
+  function exam(S, k, h, r, s) {
+    if (S.q) return;
+    const e = { a: S.age, k, h, r, s: s || '' };
+    S.exams = S.exams || []; S.exams.push(e);
+    S.pop = S.pop || []; S.pop.push(e);
+  }
+  CL.exam = exam;
+  CL.jhsExam = function (S) {
+    const L0 = (D.JHS[D.REG[S.loc]] || D.JHS.kt).filter(x => x[2] === 'c' || x[2] === S.sex);
+    const k = S.tal.brain + (S.st.know - 40) / 10 + (S.cls - 3) * 0.4 + norm(S) * 0.8;
+    const lv = k >= 8.5 ? 0 : k >= 7 ? 1 : k >= 5.5 ? 2 : 3;
+    const near = v => { for (let d = 0; d < 4; d++) { for (const w of [v + d, v - d]) { const a = L0.filter(x => x[3] === w); if (a.length) return a; } } return L0; };
+    const plan = [];
+    if (lv > 0) plan.push([lv - 1, 0.28, '第一志望（挑戦）']);
+    plan.push([lv, 0.55, lv > 0 ? '第二志望' : '第一志望'], [lv, 0.55, '併願'], [Math.min(3, lv + 1), 0.88, 'おさえ']);
+    const used = [], res = []; let got = null;
+    plan.forEach(p => {
+      const c = near(p[0]).filter(x => !used.includes(x)); if (!c.length) return;
+      const x = pick(S, c); used.push(x);
+      const ok = chance(S, p[1]); res.push({ n: x[0], ok, w: p[2] });
+      if (ok && (!got || x[3] < got[3])) got = x;
+    });
+    if (got) { S.edu.priv = true; S.edu.jhs = { n: got[0], hs: Array.isArray(got[1]) ? got[1][S.sex === 'm' ? 0 : 1] : got[1], lv: got[3] }; }
+    exam(S, 'jhs', got ? `${got[0]}に合格` : '中学受験はすべて不合格', res, got ? '' : '地元の公立中学校に進みます。');
+    return got ? got[0] : null;
+  };
+  function hsExam(S, dev) {
+    const r = rf(S), b = D.hsBand(dev), reach = b > 0 && chance(S, 0.6), tb = reach ? b - 1 : b;
+    const pub = D.hsName(S.loc, tb, S.sex, r), pubOk = chance(S, reach ? 0.42 : 0.85);
+    const pv = D.privHs(S.loc, r), pvOk = chance(S, 0.95);
+    const res = [{ n: pub, ok: pubOk, w: reach ? '第一志望（公立・挑戦）' : '第一志望（公立）' }, { n: pv, ok: pvOk, w: '併願（私立）' }];
+    let n, band = b, d2 = dev;
+    if (pubOk) { n = pub; band = tb; if (reach) d2 = dev + 3; }
+    else if (pvOk) n = pv;
+    else { band = Math.min(4, b + 1); n = D.hsName(S.loc, band, S.sex, r); res.push({ n, ok: true, w: '二次募集' }); d2 = dev - 2; }
+    S.edu.hs = { dev: d2, n, band };
+    L(S, `${n}に入学しました。`, 1);
+    exam(S, 'hs', `${n}に進学`, res);
+  }
+  function pickUni(S, t, used) {
+    const L0 = D.UNIS[t].filter(u => !used.includes(u[0]));
+    return wpick(S, L0, u => u[1] === S.loc ? (t === 3 ? 30 : 5) : D.REG[u[1]] === D.REG[S.loc] ? 3 : ['東京都', '大阪府', '京都府'].includes(u[1]) ? 1.5 : t === 3 ? 0.3 : 0.6);
+  }
+  function uniExam(S, t) {
+    const plan = [];
+    if (t > 0) plan.push([t - 1, t === 1 ? 0.08 : 0.2, '挑戦']);
+    plan.push([t, 0.55, '本命'], [t, 0.55, '本命']);
+    if (t < 5) plan.push([t + 1, 0.9, 'すべり止め']);
+    const used = [], res = []; let got = null;
+    plan.forEach(p => { const u = pickUni(S, p[0], used); used.push(u[0]); const ok = chance(S, p[1]); res.push({ n: u[0], ok, w: p[2] }); if (ok && (!got || p[0] < got.t)) got = { t: p[0], n: u[0], pref: u[1] }; });
+    if (!got) { const tt = Math.min(5, t + 1); const u = pickUni(S, tt, used); res.push({ n: u[0], ok: true, w: '後期日程' }); got = { t: tt, n: u[0], pref: u[1] }; }
+    S.edu.uni = { t: got.t, t0: t, n: got.n, pref: got.pref, d: D.TIERS[got.t].d };
+    L(S, `${got.n}（${D.TIERS[got.t].d}）に進学しました。`, 1);
+    exam(S, 'uni', `${got.n}に進学`, res);
+    if (got.pref !== S.loc) { S.loc = got.pref; S.money.home = '賃貸'; L(S, `進学をきっかけに、${S.loc}で一人暮らしを始めました。`); }
+    else if (chance(S, 0.5)) S.money.home = '賃貸';
+  }
+  const corpS = S => D.corpS(S.loc, rf(S));
+  CL.corpS = corpS;
+  function bizHunt(S, from) {
+    const t = S.edu.uni ? S.edu.uni.t : 6, uniF = from === 'uni';
+    const pL = uniF ? [0.82, 0.72, 0.58, 0.45, 0.3, 0.18][t] : 0.22;
+    const res = []; let gov = null, big = null, small = null;
+    if (chance(S, uniF ? 0.3 : 0.2)) { const o = chance(S, 0.4) ? `${S.loc}庁` : D.cityHall(S.loc); const ok = chance(S, uniF ? 0.55 : 0.4); res.push({ n: o, ok, w: '公務員試験' }); if (ok) gov = o; }
+    const nb = uniF ? 3 : 1, pe = 1 - Math.pow(1 - pL, 1 / nb), seen = [];
+    for (let i = 0; i < nb; i++) { const o = pick(S, D.CORP_L.filter(x => !seen.includes(x))); seen.push(o); const ok = chance(S, pe); res.push({ n: o, ok, w: '大手' }); if (ok && !big) big = o; }
+    for (let i = 0; i < 2; i++) { let o = corpS(S); if (seen.includes(o)) o = corpS(S); if (seen.includes(o)) continue; seen.push(o); const ok = chance(S, 0.75); res.push({ n: o, ok, w: '地元' }); if (ok && !small) small = o; }
+    let choice;
+    if (gov && (!big || chance(S, 0.5))) choice = { kind: 'gov', org: gov };
+    else if (big) choice = { kind: 'corp', org: big, big: 1 };
+    else if (small) choice = { kind: 'corp', org: small, big: 0 };
+    else { const o = corpS(S); res.push({ n: o, ok: true, w: '追加募集' }); choice = { kind: 'corp', org: o, big: 0 }; }
+    return { res, choice };
   }
   function autoPath(S) {
     const dev = S.edu.hs ? S.edu.hs.dev : 50;
@@ -252,36 +328,44 @@
     // 卒業と就職
     S.edu.final = S.edu.grad ? '大学院修了' : '大学卒業';
     L(S, S.edu.grad ? '大学院を修了しました。' : '大学を卒業しました。', 1);
+    const hunt = bizHunt(S, 'uni');
+    let g = { res: [], offers: [] };
+    if (S.aspire) g = newGradOffers(S);
     S.job.started = 1;
-    if (S.aspire) {
-      const offers = newGradOffers(S);
-      if (offers.length) { S.dec = mkDyn(S, 'offer', { offers }); return; }
-      L(S, 'コンサルティングファームの選考は、どこも通りませんでした。', 1);
-    }
-    startOtherJob(S, 'uni');
+    const all = g.res.map(x => ({ n: x.o, ok: x.ok, w: `コンサル・${D.CATS[x.c].sh}` })).concat(hunt.res);
+    const nOk = all.filter(x => x.ok).length;
+    exam(S, 'hunt', `内定${nOk}社・不採用${all.length - nOk}社`, all, g.offers.length ? 'コンサルの内定があります。どこに入るかを決めます。' : '');
+    if (g.offers.length) { S.dec = mkDyn(S, 'offer', { offers: g.offers, biz: hunt.choice }); return; }
+    if (S.aspire) L(S, 'コンサルティングファームの選考は、どこも通りませんでした。', 1);
+    startOtherJob(S, 'uni', hunt.choice);
   }
   function newGradOffers(S) {
     const sc = S.ab.logic * 0.35 + S.ab.analysis * 0.25 + S.ab.present * 0.2 + S.ab.english * 0.1 + S.ab.docs * 0.1 + (S.flags.intern ? 4 : 0) + (S.flags.caseprep || 0);
     const t = S.edu.uni.t;
-    const out = [];
+    const res = [], offers = [];
     D.CAT_ORDER.forEach(c => {
       const C = D.CATS[c];
       let p = Math.min(0.95, sig((sc - C.thr) / 4) * C.tm[t] * 1.5);
       if (c === 'loc' && D.METRO.includes(S.loc)) p *= 0.4;
-      if (chance(S, p)) out.push(c);
+      if (p < 0.03 && !(C.pres >= 4 && chance(S, 0.35))) return;
+      const o = pick(S, C.firms), ok = chance(S, p);
+      res.push({ c, o, ok });
+      if (ok && offers.length < 3) offers.push({ c, o });
     });
-    return out.slice(0, 3);
+    return { res, offers };
   }
   CL.newGradScore = S => S.ab.logic * 0.35 + S.ab.analysis * 0.25 + S.ab.present * 0.2 + S.ab.english * 0.1 + S.ab.docs * 0.1;
 
   /* ---------- 仕事 ---------- */
-  function startOtherJob(S, from) {
-    const t = S.edu.uni ? S.edu.uni.t : 6;
-    const pL = from === 'uni' ? [0.82, 0.72, 0.58, 0.45, 0.3, 0.18][t] : 0.22;
-    const pG = from === 'uni' ? 0.12 : 0.1;
-    let kind = 'corp', big = false;
-    if (chance(S, pG)) kind = 'gov'; else big = chance(S, pL);
-    S.job = { kind, org: kind === 'gov' ? (chance(S, 0.4) ? `${S.loc}庁` : '市役所') : big ? pick(S, D.CORP_L) : pick(S, D.CORP_S), rank: 0, ry: 0, inc: 0, big: big ? 1 : 0, started: 1, title: '' };
+  function startOtherJob(S, from, choice) {
+    if (!choice) {
+      const first = !S.post.length, h = bizHunt(S, from === 'senmon' ? 'hs' : from);
+      choice = h.choice;
+      const nOk = h.res.filter(x => x.ok).length;
+      exam(S, first ? 'hunt' : 'tenshoku', `${first ? '' : '再就職 '}内定${nOk}社・不採用${h.res.length - nOk}社`, h.res);
+    }
+    const kind = choice.kind, big = !!choice.big;
+    S.job = { kind, org: choice.org, rank: 0, ry: 0, inc: 0, big: big ? 1 : 0, started: 1, title: '' };
     S.job.title = kind === 'gov' ? D.GOV_RANKS[0] : D.CORP_RANKS[0];
     S.job.from = S.age;
     S.post.push({ k: kind, org: S.job.org, t: S.job.title, from: S.age });
@@ -417,11 +501,11 @@
   }
   CL.demote = demote;
 
-  function joinConsult(S, cat, entry, rank) {
+  function joinConsult(S, cat, entry, rank, forced) {
     const C = D.CATS[cat];
     const pj = !['none', 'retired', 'consult'].includes(S.job.kind) ? S.job : S.lastJob && S.lastJob.k !== 'consult' ? { kind: S.lastJob.k, org: S.lastJob.org, title: S.lastJob.t } : null;
     const prev = pj ? `${pj.org}（${pj.title}）` : '';
-    const org = pick(S, C.firms.filter(f => !S.cons.firms.some(x => x.org === f)).concat(C.firms).slice(0, C.firms.length));
+    const org = forced || pick(S, C.firms.filter(f => !S.cons.firms.some(x => x.org === f)).concat(C.firms).slice(0, C.firms.length));
     if (!S.userAlloc && S.alloc === 'study') S.alloc = 'work';
     S.job = { kind: 'consult', cat, org, rank: rank || 0, ry: 0, inc: 0, started: 1, title: D.RANKS[rank || 0], from: S.age };
     if (!S.cons.entry) { S.cons.entry = entry; S.cons.startAge = S.age; }

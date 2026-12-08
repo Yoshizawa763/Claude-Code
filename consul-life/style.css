@@ -235,3 +235,12 @@ details[open].panel>summary::after{content:"− とじる"}
 .pmini{margin-top:14px}
 .pcard .row{margin-top:16px}.pcard .row .pri{flex:1}
 @media (prefers-reduced-motion:reduce){.pcard{animation:none}}
+.kt-x{color:var(--acc2)}
+.xres{list-style:none;padding:0;margin:8px 0 4px;font-size:15px}
+.xres li{display:grid;grid-template-columns:4.2em 1fr;gap:0 8px;align-items:baseline;padding:5px 0;border-top:1px dashed var(--line)}
+.xres li b{font-size:13px;text-align:center;border-radius:4px;padding:0 4px}
+.xres li.ok b{background:var(--acc2);color:#fff}
+.xres li.ng b{border:1px solid var(--line);color:var(--mute);font-weight:400}
+.xres li.ng span{color:var(--mute)}
+.xres li small{grid-column:2;color:var(--mute);font-size:12px}
+.xh{font-size:15px;margin:16px 0 0}

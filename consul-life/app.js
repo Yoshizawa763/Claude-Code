@@ -250,7 +250,7 @@ ${S && S.dead ? `<section class="panel"><h2>前回の人生</h2><p>${esc(S.name.
   function stageCtx(S) {
     const j = S.job;
     if (S.age < 6) return { scene: 'home', aff: '家族と', badge: '幼いころ' };
-    if (S.age <= 18 && !j.started) return { scene: 'school', aff: S.age < 12 ? '小学校' : S.age < 15 ? '中学校' : (S.edu.hs ? S.edu.hs.n : '高校'), badge: S.age < 12 ? '小学生' : S.age < 15 ? '中学生' : '高校生' };
+    if (S.age <= 18 && !j.started) return { scene: 'school', aff: S.age < 12 ? '小学校' : S.age < 15 ? (S.edu.jhs ? S.edu.jhs.n : S.edu.jhsPub || '中学校') : (S.edu.hs ? S.edu.hs.n : '高校'), badge: S.age < 12 ? '小学生' : S.age < 15 ? '中学生' : '高校生' };
     if (S.edu.path === 'uni' && !j.started) return { scene: 'campus', aff: S.edu.uni ? S.edu.uni.n : '大学', badge: S.edu.grad && S.age > 22 ? '大学院生' : '大学生' };
     if (S.edu.path === 'senmon' && !j.started) return { scene: 'campus', aff: '専門学校', badge: '専門学校生' };
     if (j.kind === 'consult') return { scene: S.fatigue > 70 ? 'night' : 'office', aff: j.org, badge: `${D.CATS[j.cat].sh} · ${D.RANKS[j.rank]}${S.flags.adv ? '（アドバイザー）' : ''}` };
@@ -429,7 +429,9 @@ ${d.opts.map((o, i) => `<button class="opt" data-i="${i}"><span class="n">${i + 
 
   /* ============ 演出と終わり ============ */
   /* ---------- キャリア ---------- */
-  const KIND = { job: ['就職', 'b'], in: ['コンサル入社', 'c'], fmove: ['ファーム移籍', 'c'], out: ['退社', 'n'], move: ['転職', 'b'], up: ['昇格', 'up'], down: ['降格', 'dn'], pip: ['PIP', 'dn'], ok: ['PIP解除', 'up'], ret: ['引退', 'n'] };
+  const KIND = { job: ['就職', 'b'], in: ['コンサル入社', 'c'], fmove: ['ファーム移籍', 'c'], out: ['退社', 'n'], move: ['転職', 'b'], up: ['昇格', 'up'], down: ['降格', 'dn'], pip: ['PIP', 'dn'], ok: ['PIP解除', 'up'], ret: ['引退', 'n'], jhs: ['中学受験', 'x'], hs: ['高校受験', 'x'], uni: ['大学受験', 'x'], hunt: ['就職活動', 'x'], tenshoku: ['転職活動', 'x'] };
+  const JOBK = ['hunt', 'tenshoku'];
+  function xres(m) { const job = JOBK.includes(m.k); return `<ul class="xres">${m.r.map(x => `<li class="${x.ok ? 'ok' : 'ng'}"><b>${x.ok ? (job ? '内定' : '合格') : (job ? '不採用' : '不合格')}</b><span>${esc(x.n)}</span><small>${esc(x.w || '')}</small></li>`).join('')}</ul>`; }
   const ktag = k => { const v = KIND[k] || [k, 'n']; return `<span class="ktag kt-${v[1]}">${v[0]}</span>`; };
   function ft(m) { return m.f && m.t ? `<span>${esc(m.f)}</span><i>→</i><b>${esc(m.t)}</b>` : m.t ? `<b>${esc(m.t)}</b>` : m.f ? `<span>${esc(m.f)}</span>` : ''; }
   function timeline(S, compact) {
@@ -466,8 +468,8 @@ ${f('事業会社の最高職位', S.biz ? esc(S.biz.t) : '—', S.biz ? `${esc(
     stopTimer();
     const items = popQ.splice(0);
     const el = document.createElement('div'); el.className = 'popm'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', '人生の転機');
-    el.innerHTML = `<div class="pcard"><p class="ph">${items[0].a}歳 · 人生の転機</p>${items.map(m => `<div class="pi">${ktag(m.k)}<h3>${esc(m.h)}</h3>${ft(m) ? `<p class="ft">${ft(m)}</p>` : ''}${m.o ? `<p class="po">${esc(m.o)}</p>` : ''}${m.s ? `<p class="ps">${esc(m.s)}</p>` : ''}</div>`).join('')}
-<div class="pmini">${careerSum(S)}${timeline(S, true)}</div>
+    el.innerHTML = `<div class="pcard"><p class="ph">${items[0].a}歳 · 人生の転機</p>${items.map(m => `<div class="pi">${ktag(m.k)}<h3>${esc(m.h)}</h3>${m.r ? xres(m) : ''}${ft(m) ? `<p class="ft">${ft(m)}</p>` : ''}${m.o ? `<p class="po">${esc(m.o)}</p>` : ''}${m.s ? `<p class="ps">${esc(m.s)}</p>` : ''}</div>`).join('')}
+${items.some(m => !m.r) || S.cons.entry ? `<div class="pmini">${careerSum(S)}${timeline(S, true)}</div>` : ''}
 <div class="row"><button class="btn" id="popOff">このあと止めない</button><button class="btn pri" id="popGo">続ける</button></div></div>`;
     document.body.appendChild(el);
     const go = () => { el.remove(); document.removeEventListener('keydown', kd, true); if (cutQ.length) showCut(); else if (S.dead) endLife(); else loop(); };
@@ -576,8 +578,9 @@ ${fact('事業会社の最高職位', S.biz ? esc(S.biz.t) : '—', S.biz ? esc(
 ${fact('入り方', esc(c.entry || '—'))}
 ${fact('在籍したファーム', esc(firms || '—'))}
 ${fact('最後の仕事', esc(CL.jobLabel(S) || '—'))}
-${fact('最終学歴', esc(S.edu.final), S.edu.uni ? esc(S.edu.uni.n) : '')}
-${fact('出身高校', S.edu.hs ? esc(S.edu.hs.n) : '—', S.edu.hs ? `偏差値${S.edu.hs.dev} · ゲーム上の仮定` : '')}
+${fact('最終学歴', esc(S.edu.final), S.edu.uni ? esc(S.edu.uni.n) + (S.edu.uni.d ? `（${esc(S.edu.uni.d)}）` : '') : '')}
+${fact('出身中学', esc(S.edu.jhs ? S.edu.jhs.n : S.edu.jhsPub || '—'), S.edu.jhs ? '中学受験で合格' : '')}
+${fact('出身高校', S.edu.hs ? esc(S.edu.hs.n) : '—', S.edu.hs ? (S.edu.hs.band === -1 ? '内部進学' : S.edu.hs.band != null ? D.HS_BAND[S.edu.hs.band] : '') : '')}
 ${fact('最後の住まい', esc(S.money.home === '実家' ? '実家' : S.money.home))}
 ${fact('生涯年収', yen(S.money.life))}
 ${fact('最高年収', S.money.maxInc ? yen(S.money.maxInc) : '—')}
@@ -592,6 +595,7 @@ ${fact('コンサル後の歩み', esc(postC))}
 <div class="stick"><button class="btn" id="shareBtn">共有する</button><button class="btn pri" id="again1">もう一度生まれる</button></div>
 <button class="btn" id="replay" style="margin-top:14px">最期の場面をもう一度見る</button>
 <section class="panel"><h2>キャリアの年表</h2>${careerSum(S)}${timeline(S, false)}${(S.car || []).length ? carList(S.car) : ''}</section>
+${(S.exams || []).length ? `<details class="panel"><summary>受験と就職活動の記録</summary>${S.exams.map(m => `<h3 class="xh">${m.a}歳 ${ktag(m.k)} ${esc(m.h)}</h3>${xres(m)}`).join('')}</details>` : ''}
 <section class="panel"><div class="ep"><h2>「${esc(S.ep)}」</h2><p>${esc(S.af)}</p></div>
 <h3 style="margin-top:16px">この段階まで届く頻度 ${badge('モデル')}</h3><p>${reachP == null ? `同じ条件の試行を計算しています…${Math.round(cohP * 100)}%` : `同じ条件で生まれた${man(coh.n)}人のうち、「${esc(D.STAGES[S.maxStage])}」以上に届いたのは<b>${(reachP * 100).toFixed(reachP < 0.01 ? 2 : 1)}%</b>でした。`}</p>
 <h3 style="margin-top:16px">この人生の重大な出来事</h3><ol class="big5">${pickBig.map(l => `<li><span>${l.a}歳</span>${esc(l.t)}</li>`).join('')}</ol></section>
