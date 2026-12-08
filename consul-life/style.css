@@ -249,3 +249,5 @@ details[open].panel>summary::after{content:"− とじる"}
 .bornBox .btn.big{width:min(420px,100%);min-height:64px;font-size:22px;letter-spacing:.2em}
 .bornBox .bs{margin:14px 0 0;font-size:13px;color:color-mix(in srgb,var(--bg) 75%,transparent)}
 .bornBox .bs a{color:inherit}
+.logTop{border-top:4px solid var(--acc)}
+.logTop .log li.now{background:color-mix(in srgb,var(--acc) 9%,transparent);border-radius:6px;padding-inline:6px}

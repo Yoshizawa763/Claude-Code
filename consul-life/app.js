@@ -204,7 +204,7 @@ ${S && S.dead ? `<section class="panel"><h2>前回の人生</h2><p>${esc(S.name.
   }
   function renderPlay() {
     view = 'play'; document.body.classList.add('wide'); window.scrollTo(0, 0);
-    decKey = ''; sceneKey = ''; carKey = ''; logN = 14; menuOpen = false; popQ = [];
+    decKey = ''; sceneKey = ''; carKey = ''; logN = 8; menuOpen = false; popQ = [];
     const sp = [1, 2, 4, 8, 12, 16];
     app.innerHTML = `<div class="bar0"><div class="wrap" style="position:relative">
 <div class="ageRow"><b id="age"></b><span id="meta"></span></div><div class="prog"><i id="progI"></i></div>
@@ -214,10 +214,10 @@ ${S && S.dead ? `<section class="panel"><h2>前回の人生</h2><p>${esc(S.name.
 <div class="wrap"><div class="cols"><main>
 <div class="scene" id="scene"></div><p class="where" id="where"></p>
 <div id="decBox"></div>
+<section class="panel logTop"><h2>人生の経過 <small>新しい順</small></h2><ol class="log" id="log"></ol><button class="link" id="more">以前の記録をもっと見る</button></section>
 <section class="panel"><div class="st4" id="st4"></div></section>
 <section class="panel"><h2>この1年の時間の使い方</h2><div class="alloc" id="alloc"></div><div id="themeSel"></div></section>
 <section class="panel" id="abBox"></section>
-<section class="panel"><h2>人生の記録 <small>新しい順</small></h2><ol class="log" id="log"></ol><button class="link" id="more">以前の記録をもっと見る</button></section>
 </main><aside>
 <section class="idc" id="idc"></section>
 <section class="panel"><h2>キャリアの年表</h2><div id="car"></div></section>
@@ -325,7 +325,7 @@ ${d.opts.map((o, i) => `<button class="opt" data-i="${i}"><span class="n">${i + 
   function updLog(force) {
     if (!force && S.log.length === logLen) return; logLen = S.log.length;
     const items = S.log.slice(-logN).reverse();
-    document.getElementById('log').innerHTML = items.map(l => `<li class="${l.b ? 'big' : ''}"><span>${l.a}歳</span>${esc(l.t)}</li>`).join('');
+    document.getElementById('log').innerHTML = items.map((l, i) => `<li class="${l.b ? 'big' : ''}${l.a === S.age && i < 6 ? ' now' : ''}"><span>${l.a}歳</span>${esc(l.t)}</li>`).join('');
     document.getElementById('more').hidden = S.log.length <= logN;
   }
   function updCard(c) {
