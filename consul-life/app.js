@@ -37,22 +37,21 @@
 <h1>コンサル人生スロット</h1>
 <p class="lead">どの人生も、どこかで必ずコンサルを通ります。新卒で入るのか、会社員を経て中途で入るのか、40歳を過ぎてから転身するのか。外資の戦略ファームか、地方の小さなコンサル会社か。どこまで上がり、いつ、どう離れるのか。ひとりの人生を、生まれてから最後まで確率で回します。選べるのは、そのときどきの決断だけです。</p>
 <p class="count">このブラウザで始まった人生：<b>${man(store.count)}</b>人</p>
-<div class="slot" aria-label="人生のスロット">
-<div class="lbls"><span>生まれ</span><span>入ったファーム</span><span>最高到達</span></div>
-<div class="reels">${[0, 1, 2].map(i => `<div class="reel" id="reel${i}"><div class="strip"><div>？</div></div></div>`).join('')}</div>
-<div class="foot"><small id="slotNote">モデルで試算した人生から、ひとつを引きます</small><button class="lever" id="lever">試しに回す</button></div>
+<div class="slot bornBox"><p class="bq">どこに生まれ、どの学校に受かり、どのファームに入るのか。結果は生まれてからのお楽しみです。</p>
+<button class="btn pri big" id="born">生まれる</button>
+<p class="bs">設定：${esc([st.sex === 'm' ? '男性' : st.sex === 'f' ? '女性' : '性別は抽選', st.mode === 'potential' ? 'ポテンシャルモード' : '通常モード', (LEN_L.find(l => l[0] === st.len) || [0, ''])[1], st.pref || '出生地は抽選'].join(' · '))}　<a href="#setup" id="toSetup">設定を変える</a></p>
 </div>
 </section>
 ${live ? `<section class="panel"><h2>続きから</h2><p>${esc(S.name.join(' '))}さん、${S.age}歳（${S.year}年）。${esc(S.pref)}生まれ。</p><div class="row"><button class="btn pri" id="resume">続きを生きる</button><button class="btn" id="discard">この人生をやめる</button></div></section>` : ''}
 ${S && S.dead ? `<section class="panel"><h2>前回の人生</h2><p>${esc(S.name.join(' '))}さん（${S.birthYear}–${S.birthYear + S.age}）。「${esc(S.ep)}」</p><button class="btn" id="lastRec">記録を見る</button></section>` : ''}
-<section class="band" id="setup">
+<section class="band" id="setup"><h2>設定</h2>
 <fieldset><legend>生まれる国</legend><div class="pills"><button class="pill" aria-pressed="true" type="button">日本</button><button class="pill" type="button" disabled>アメリカ（準備中）</button><button class="pill" type="button" disabled>イギリス（準備中）</button><button class="pill" type="button" disabled>シンガポール（準備中）</button></div><p class="desc">いまは日本の人生だけを遊べます。</p></fieldset>
 <fieldset><legend>性別</legend><div class="pills">${pill('sex', '', '選ばない（出生比で抽選）')}${pill('sex', 'm', '男性')}${pill('sex', 'f', '女性')}</div></fieldset>
 <fieldset><legend>モード</legend><div class="pills">${pill('mode', 'normal', '通常モード')}${pill('mode', 'potential', 'ポテンシャルモード')}</div><p class="desc">${modeD}</p></fieldset>
 <fieldset><legend>ひとつの人生の長さ</legend><div class="pills">${LEN_L.map(l => pill('len', l[0], l[1])).join('')}</div><p class="desc">${lenD}</p></fieldset>
 <fieldset><legend><label for="pref">生まれる都道府県</label></legend><select id="pref"><option value="">選ばない（人口の概算で抽選）</option>${D.PREFS.map(p => `<option ${st.pref === p[0] ? 'selected' : ''}>${p[0]}</option>`).join('')}</select></fieldset>
-<button class="btn pri big" id="born">生まれる</button>
-<p class="desc">設定はそのままでも始められます。途中で閉じても、このブラウザに保存されます。</p>
+<p class="desc">設定はそのままでも始められます。変えたら、上の「生まれる」を押してください。途中で閉じても、このブラウザに保存されます。</p>
+<button class="btn pri big" id="born2">この設定で生まれる</button>
 </section>
 <section class="band" id="funnel"><h2>コンサル人生の分かれ道</h2><p class="desc">モデルで試算した割合です。どの人生も一度はファームに入ります。入り方・入った年齢・最初のファームは、生まれた人全体を分母にしています。昇進は、それぞれ前の段階を分母にした値です。</p><div class="fun" id="fun"><p class="note">試算しています…</p></div></section>
 <section class="band"><h2>このゲームについて</h2><p>ひとりの人の一生を描きます。どの人生も、どこかで必ずコンサルティングファームに入ります。新卒で入る人も、回り道をして40歳を過ぎてから入る人も、数年で離れる人も、最後まで勤める人もいます。コンサルに入るまでは、人生は終わりません（ゲームの前提）。人物・会社・出来事はすべて架空です。病気や死、別れなど重い出来事も起こります。</p>
@@ -65,14 +64,15 @@ ${S && S.dead ? `<section class="panel"><h2>前回の人生</h2><p>${esc(S.name.
     app.querySelectorAll('.pill[data-k]').forEach(b => b.onclick = () => { store.set[b.dataset.k] = b.dataset.v; save(); renderTitle(); document.getElementById('setup').scrollIntoView({ block: 'start' }); });
     document.getElementById('pref').onchange = e => { store.set.pref = e.target.value; save(); };
     document.getElementById('born').onclick = () => startBirth();
-    document.getElementById('lever').onclick = () => spinDemo();
+    document.getElementById('born2').onclick = () => startBirth();
+    document.getElementById('toSetup').onclick = e => { e.preventDefault(); document.getElementById('setup').scrollIntoView({ block: 'start', behavior: 'smooth' }); };
     document.getElementById('themeBtn').onclick = toggleTheme;
     app.querySelectorAll('[data-m]').forEach(b => b.onclick = () => modal(b.dataset.m));
     const r = document.getElementById('resume'); if (r) r.onclick = () => { renderPlay(); };
     const d = document.getElementById('discard'); if (d) d.onclick = () => { S = null; save(); renderTitle(); };
     const lr = document.getElementById('lastRec'); if (lr) lr.onclick = () => renderResult();
-    if (funnel) { drawFunnel(); setTimeout(spinDemo, 200); }
-    else if (!funnelRun) { funnelRun = 1; CL.funnel(2400, 20261208, f => { funnel = f; if (view === 'title') { drawFunnel(); spinDemo(); } }); }
+    if (funnel) drawFunnel();
+    else if (!funnelRun) { funnelRun = 1; CL.funnel(2400, 20261208, f => { funnel = f; if (view === 'title') drawFunnel(); }); }
   }
   function drawFunnel() {
     const el = document.getElementById('fun'); if (!el || !funnel) return;
@@ -251,7 +251,7 @@ ${S && S.dead ? `<section class="panel"><h2>前回の人生</h2><p>${esc(S.name.
     const j = S.job;
     if (S.age < 6) return { scene: 'home', aff: '家族と', badge: '幼いころ' };
     if (S.age <= 18 && !j.started) return { scene: 'school', aff: S.age < 12 ? '小学校' : S.age < 15 ? (S.edu.jhs ? S.edu.jhs.n : S.edu.jhsPub || '中学校') : (S.edu.hs ? S.edu.hs.n : '高校'), badge: S.age < 12 ? '小学生' : S.age < 15 ? '中学生' : '高校生' };
-    if (S.edu.path === 'uni' && !j.started) return { scene: 'campus', aff: S.edu.uni ? S.edu.uni.n : '大学', badge: S.edu.grad && S.age > 22 ? '大学院生' : '大学生' };
+    if (S.edu.path === 'uni' && !j.started) return { scene: 'campus', aff: S.edu.uni ? S.edu.uni.n + (S.edu.uni.f ? ' ' + S.edu.uni.f : '') : '大学', badge: S.edu.grad && S.age > 22 ? '大学院生' : '大学生' };
     if (S.edu.path === 'senmon' && !j.started) return { scene: 'campus', aff: '専門学校', badge: '専門学校生' };
     if (j.kind === 'consult') return { scene: S.fatigue > 70 ? 'night' : 'office', aff: j.org, badge: `${D.CATS[j.cat].sh} · ${D.RANKS[j.rank]}${S.flags.adv ? '（アドバイザー）' : ''}` };
     if (j.kind === 'retired') return { scene: 'town', aff: '引退', badge: '引退後の暮らし' };
@@ -431,7 +431,7 @@ ${d.opts.map((o, i) => `<button class="opt" data-i="${i}"><span class="n">${i + 
   /* ---------- キャリア ---------- */
   const KIND = { job: ['就職', 'b'], in: ['コンサル入社', 'c'], fmove: ['ファーム移籍', 'c'], out: ['退社', 'n'], move: ['転職', 'b'], up: ['昇格', 'up'], down: ['降格', 'dn'], pip: ['PIP', 'dn'], ok: ['PIP解除', 'up'], ret: ['引退', 'n'], jhs: ['中学受験', 'x'], hs: ['高校受験', 'x'], uni: ['大学受験', 'x'], hunt: ['就職活動', 'x'], tenshoku: ['転職活動', 'x'] };
   const JOBK = ['hunt', 'tenshoku'];
-  function xres(m) { const job = JOBK.includes(m.k); return `<ul class="xres">${m.r.map(x => `<li class="${x.ok ? 'ok' : 'ng'}"><b>${x.ok ? (job ? '内定' : '合格') : (job ? '不採用' : '不合格')}</b><span>${esc(x.n)}</span><small>${esc(x.w || '')}</small></li>`).join('')}</ul>`; }
+  function xres(m) { const job = JOBK.includes(m.k); return `<ul class="xres">${m.r.map(x => `<li class="${x.ok ? 'ok' : 'ng'}"><b>${x.ok ? (job ? '内定' : '合格') : (job ? '不採用' : '不合格')}</b><span>${esc(x.n)}</span><small>${esc(x.w || '')}${x.d ? ` · 偏差値${x.d}` : ''}</small></li>`).join('')}</ul>`; }
   const ktag = k => { const v = KIND[k] || [k, 'n']; return `<span class="ktag kt-${v[1]}">${v[0]}</span>`; };
   function ft(m) { return m.f && m.t ? `<span>${esc(m.f)}</span><i>→</i><b>${esc(m.t)}</b>` : m.t ? `<b>${esc(m.t)}</b>` : m.f ? `<span>${esc(m.f)}</span>` : ''; }
   function timeline(S, compact) {
@@ -524,7 +524,7 @@ ${items.some(m => !m.r) || S.cons.entry ? `<div class="pmini">${careerSum(S)}${t
   function summary(S) {
     const t = [];
     t.push(`${S.pref}で生まれました。`);
-    if (S.edu.uni) t.push(`${S.edu.uni.n}${S.edu.grad ? 'の大学院' : ''}を卒業しました。`);
+    if (S.edu.uni) t.push(`${S.edu.uni.n}${S.edu.uni.f ? ' ' + S.edu.uni.f : ''}${S.edu.grad ? 'から大学院に進み、修了' : 'を卒業'}しました。`);
     else if (S.edu.final) t.push(`最終学歴は${S.edu.final}です。`);
     if (S.cons.entry) {
       const f0 = S.cons.firms[0];
@@ -578,9 +578,9 @@ ${fact('事業会社の最高職位', S.biz ? esc(S.biz.t) : '—', S.biz ? esc(
 ${fact('入り方', esc(c.entry || '—'))}
 ${fact('在籍したファーム', esc(firms || '—'))}
 ${fact('最後の仕事', esc(CL.jobLabel(S) || '—'))}
-${fact('最終学歴', esc(S.edu.final), S.edu.uni ? esc(S.edu.uni.n) + (S.edu.uni.d ? `（${esc(S.edu.uni.d)}）` : '') : '')}
-${fact('出身中学', esc(S.edu.jhs ? S.edu.jhs.n : S.edu.jhsPub || '—'), S.edu.jhs ? '中学受験で合格' : '')}
-${fact('出身高校', S.edu.hs ? esc(S.edu.hs.n) : '—', S.edu.hs ? (S.edu.hs.band === -1 ? '内部進学' : S.edu.hs.band != null ? D.HS_BAND[S.edu.hs.band] : '') : '')}
+${fact('最終学歴', esc(S.edu.final), S.edu.uni ? esc(S.edu.uni.n + (S.edu.uni.f ? ' ' + S.edu.uni.f : '')) + (S.edu.uni.dv ? `・偏差値${S.edu.uni.dv}` : '') : '')}
+${fact('出身中学', esc(S.edu.jhs ? S.edu.jhs.n : S.edu.jhsPub || '—'), S.edu.jhs ? `中学受験で合格${S.edu.jhs.d ? `・偏差値${S.edu.jhs.d}` : ''}` : '')}
+${fact('出身高校', S.edu.hs ? esc(S.edu.hs.n) : '—', S.edu.hs ? [S.edu.hs.d ? `偏差値${S.edu.hs.d}` : '', S.edu.hs.band === -1 ? '内部進学' : S.edu.hs.band != null ? D.HS_BAND[S.edu.hs.band] : ''].filter(Boolean).join('・') : '')}
 ${fact('最後の住まい', esc(S.money.home === '実家' ? '実家' : S.money.home))}
 ${fact('生涯年収', yen(S.money.life))}
 ${fact('最高年収', S.money.maxInc ? yen(S.money.maxInc) : '—')}

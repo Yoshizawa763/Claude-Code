@@ -244,3 +244,8 @@ details[open].panel>summary::after{content:"− とじる"}
 .xres li.ng span{color:var(--mute)}
 .xres li small{grid-column:2;color:var(--mute);font-size:12px}
 .xh{font-size:15px;margin:16px 0 0}
+.bornBox{text-align:center;padding:26px 20px}
+.bornBox .bq{margin:0 0 16px;font-weight:700;font-size:17px}
+.bornBox .btn.big{width:min(420px,100%);min-height:64px;font-size:22px;letter-spacing:.2em}
+.bornBox .bs{margin:14px 0 0;font-size:13px;color:color-mix(in srgb,var(--bg) 75%,transparent)}
+.bornBox .bs a{color:inherit}

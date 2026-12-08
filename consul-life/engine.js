@@ -212,7 +212,7 @@
       const dev = clamp(Math.round(50 + (S.st.know - 35) * 0.35 + (S.tal.brain - 5.5) * 3 + (S.cls - 3) * 2 + (S.edu.priv ? 3 : 0) + norm(S) * 6), 35, 76);
       S.edu.final = '中学校卒業';
       if (S.edu.priv && S.edu.jhs) {
-        S.edu.hs = { dev: Math.max(dev, [68, 63, 58, 53][S.edu.jhs.lv]), n: S.edu.jhs.hs, band: -1 };
+        S.edu.hs = { dev: Math.max(dev, [68, 63, 58, 53][S.edu.jhs.lv]), n: S.edu.jhs.hs, band: -1, d: S.edu.jhs.d ? Math.min(78, S.edu.jhs.d + 5) : null };
         L(S, `${S.edu.jhs.hs}に内部進学しました。`, 1);
       } else hsExam(S, dev);
     } else if (a === 18) {
@@ -251,10 +251,10 @@
     plan.forEach(p => {
       const c = near(p[0]).filter(x => !used.includes(x)); if (!c.length) return;
       const x = pick(S, c); used.push(x);
-      const ok = chance(S, p[1]); res.push({ n: x[0], ok, w: p[2] });
+      const ok = chance(S, p[1]); res.push({ n: x[0], ok, w: p[2], d: x[4] });
       if (ok && (!got || x[3] < got[3])) got = x;
     });
-    if (got) { S.edu.priv = true; S.edu.jhs = { n: got[0], hs: Array.isArray(got[1]) ? got[1][S.sex === 'm' ? 0 : 1] : got[1], lv: got[3] }; }
+    if (got) { S.edu.priv = true; S.edu.jhs = { n: got[0], hs: Array.isArray(got[1]) ? got[1][S.sex === 'm' ? 0 : 1] : got[1], lv: got[3], d: got[4] }; }
     exam(S, 'jhs', got ? `${got[0]}に合格` : '中学受験はすべて不合格', res, got ? '' : '地元の公立中学校に進みます。');
     return got ? got[0] : null;
   };
@@ -262,30 +262,33 @@
     const r = rf(S), b = D.hsBand(dev), reach = b > 0 && chance(S, 0.6), tb = reach ? b - 1 : b;
     const pub = D.hsName(S.loc, tb, S.sex, r), pubOk = chance(S, reach ? 0.42 : 0.85);
     const pv = D.privHs(S.loc, r), pvOk = chance(S, 0.95);
-    const res = [{ n: pub, ok: pubOk, w: reach ? '第一志望（公立・挑戦）' : '第一志望（公立）' }, { n: pv, ok: pvOk, w: '併願（私立）' }];
-    let n, band = b, d2 = dev;
-    if (pubOk) { n = pub; band = tb; if (reach) d2 = dev + 3; }
-    else if (pvOk) n = pv;
-    else { band = Math.min(4, b + 1); n = D.hsName(S.loc, band, S.sex, r); res.push({ n, ok: true, w: '二次募集' }); d2 = dev - 2; }
-    S.edu.hs = { dev: d2, n, band };
-    L(S, `${n}に入学しました。`, 1);
+    const pubD = D.hsDev(S.loc, tb, pub), pvD = clamp(Math.round(dev - 4 + (rng(S) - 0.5) * 4), 38, 66);
+    const res = [{ n: pub, ok: pubOk, w: reach ? '第一志望（公立・挑戦）' : '第一志望（公立）', d: pubD }, { n: pv, ok: pvOk, w: '併願（私立）', d: pvD }];
+    let n, band = b, d2 = dev, sd;
+    if (pubOk) { n = pub; band = tb; sd = pubD; if (reach) d2 = dev + 3; }
+    else if (pvOk) { n = pv; sd = pvD; }
+    else { band = Math.min(4, b + 1); n = D.hsName(S.loc, band, S.sex, r); sd = D.hsDev(S.loc, band, n); res.push({ n, ok: true, w: '二次募集', d: sd }); d2 = dev - 2; }
+    S.edu.hs = { dev: d2, n, band, d: sd };
+    L(S, `${n}（偏差値${sd}）に入学しました。`, 1);
     exam(S, 'hs', `${n}に進学`, res);
   }
   function pickUni(S, t, used) {
     const L0 = D.UNIS[t].filter(u => !used.includes(u[0]));
-    return wpick(S, L0, u => u[1] === S.loc ? (t === 3 ? 30 : 5) : D.REG[u[1]] === D.REG[S.loc] ? 3 : ['東京都', '大阪府', '京都府'].includes(u[1]) ? 1.5 : t === 3 ? 0.3 : 0.6);
+    return wpick(S, L0, u => u[1] === S.loc ? (t === 3 ? 30 : 5) : D.REG[u[1]] === D.REG[S.loc] ? (t === 3 ? 6 : 3) : ['東京都', '大阪府', '京都府'].includes(u[1]) ? 1.5 : t === 3 ? 0.12 : 0.6);
   }
   function uniExam(S, t) {
     const plan = [];
     if (t > 0) plan.push([t - 1, t === 1 ? 0.08 : 0.2, '挑戦']);
     plan.push([t, 0.55, '本命'], [t, 0.55, '本命']);
     if (t < 5) plan.push([t + 1, 0.9, 'すべり止め']);
+    if (!S.edu.kei) S.edu.kei = chance(S, 0.62) ? 'bun' : 'ri';
     const used = [], res = []; let got = null;
-    plan.forEach(p => { const u = pickUni(S, p[0], used); used.push(u[0]); const ok = chance(S, p[1]); res.push({ n: u[0], ok, w: p[2] }); if (ok && (!got || p[0] < got.t)) got = { t: p[0], n: u[0], pref: u[1] }; });
-    if (!got) { const tt = Math.min(5, t + 1); const u = pickUni(S, tt, used); res.push({ n: u[0], ok: true, w: '後期日程' }); got = { t: tt, n: u[0], pref: u[1] }; }
-    S.edu.uni = { t: got.t, t0: t, n: got.n, pref: got.pref, d: D.TIERS[got.t].d };
-    L(S, `${got.n}（${D.TIERS[got.t].d}）に進学しました。`, 1);
-    exam(S, 'uni', `${got.n}に進学`, res);
+    const app = (tt, w) => { const u = pickUni(S, tt, used); used.push(u[0]); const fd = D.uniFac(u[0], S.edu.kei, tt, rf(S)); return { u, f: fd[0], dv: fd[1], tt, w }; };
+    plan.forEach(p => { const x = app(p[0], p[2]); const ok = chance(S, p[1]); res.push({ n: `${x.u[0]} ${x.f}`, ok, w: x.w, d: x.dv }); if (ok && (!got || x.dv > got.dv || (x.dv === got.dv && x.tt < got.t))) got = { t: x.tt, n: x.u[0], pref: x.u[1], f: x.f, dv: x.dv }; });
+    if (!got) { const x = app(Math.min(5, t + 1), '後期日程'); res.push({ n: `${x.u[0]} ${x.f}`, ok: true, w: x.w, d: x.dv }); got = { t: x.tt, n: x.u[0], pref: x.u[1], f: x.f, dv: x.dv }; }
+    S.edu.uni = { t: got.t, t0: t, n: got.n, f: got.f, dv: got.dv, pref: got.pref, g: D.TIERS[got.t].d };
+    L(S, `${got.n} ${got.f}（偏差値${got.dv}）に進学しました。`, 1);
+    exam(S, 'uni', `${got.n} ${got.f}に進学`, res);
     if (got.pref !== S.loc) { S.loc = got.pref; S.money.home = '賃貸'; L(S, `進学をきっかけに、${S.loc}で一人暮らしを始めました。`); }
     else if (chance(S, 0.5)) S.money.home = '賃貸';
   }
