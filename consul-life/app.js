@@ -35,10 +35,10 @@
 <section class="hero band">
 <p class="kick">コンサル人生シミュレーション · モデルにもとづく</p>
 <h1>コンサル人生スロット</h1>
-<p class="lead">どこに生まれ、どの大学に進み、新卒で入るのか、中途で入るのか、そもそもコンサルに縁があるのか。外資の戦略ファームから地方の小さなコンサル会社まで、ひとりの人生を、生まれてから最後まで確率で回します。選べるのは、そのときどきの決断だけです。</p>
+<p class="lead">どの人生も、どこかで必ずコンサルを通ります。新卒で入るのか、会社員を経て中途で入るのか、40歳を過ぎてから転身するのか。外資の戦略ファームか、地方の小さなコンサル会社か。どこまで上がり、いつ、どう離れるのか。ひとりの人生を、生まれてから最後まで確率で回します。選べるのは、そのときどきの決断だけです。</p>
 <p class="count">このブラウザで始まった人生：<b>${man(store.count)}</b>人</p>
 <div class="slot" aria-label="人生のスロット">
-<div class="lbls"><span>生まれ</span><span>最初の職場</span><span>最高到達</span></div>
+<div class="lbls"><span>生まれ</span><span>入ったファーム</span><span>最高到達</span></div>
 <div class="reels">${[0, 1, 2].map(i => `<div class="reel" id="reel${i}"><div class="strip"><div>？</div></div></div>`).join('')}</div>
 <div class="foot"><small id="slotNote">モデルで試算した人生から、ひとつを引きます</small><button class="lever" id="lever">試しに回す</button></div>
 </div>
@@ -54,8 +54,8 @@ ${S && S.dead ? `<section class="panel"><h2>前回の人生</h2><p>${esc(S.name.
 <button class="btn pri big" id="born">生まれる</button>
 <p class="desc">設定はそのままでも始められます。途中で閉じても、このブラウザに保存されます。</p>
 </section>
-<section class="band" id="funnel"><h2>大学に進んだ人だったら</h2><p class="desc">モデルで試算した、段階ごとの割合です。それぞれ前の段階を分母にした値で、掛け合わせて「何人に1人」にはしていません。棒は対数目盛です。</p><div class="fun" id="fun"><p class="note">試算しています…</p></div></section>
-<section class="band"><h2>このゲームについて</h2><p>ひとりの人の一生を描きます。コンサルティングファームに入る人も、入らない人も、途中で離れる人もいます。人物・会社・出来事はすべて架空です。病気や死、別れなど重い出来事も起こります。</p>
+<section class="band" id="funnel"><h2>コンサル人生の分かれ道</h2><p class="desc">モデルで試算した割合です。どの人生も一度はファームに入ります。入り方・入った年齢・最初のファームは、生まれた人全体を分母にしています。昇進は、それぞれ前の段階を分母にした値です。</p><div class="fun" id="fun"><p class="note">試算しています…</p></div></section>
+<section class="band"><h2>このゲームについて</h2><p>ひとりの人の一生を描きます。どの人生も、どこかで必ずコンサルティングファームに入ります。新卒で入る人も、回り道をして40歳を過ぎてから入る人も、数年で離れる人も、最後まで勤める人もいます。コンサルに入るまでは、人生は終わりません（ゲームの前提）。人物・会社・出来事はすべて架空です。病気や死、別れなど重い出来事も起こります。</p>
 <h2 style="margin-top:18px">数字の扱い</h2><p>公表された統計（${badge('実測')}）、そこからの計算（${badge('推定')}）、データのない設定（${badge('仮定')}）を区別して表示します。数値と定義は確かめたが集計の条件が合わない値は${badge('参考値')}、確認が済んでいない値は${badge('未確認')}です。コンサル業界の昇進や離職の確率の多くは、公的な統計がないため${badge('仮定')}です。<a href="#stats">統計と出典</a></p>
 <h2 style="margin-top:18px">参考にした作品</h2><p>画面の構成と遊び方は、人生を確率でたどるシミュレーションゲーム「12万分の1」を参考にしています。文章・画像・コードは独自に作っています。</p></section>
 <footer class="foot2"><div class="row"><button data-m="privacy">プライバシーポリシー</button><button data-m="guide">ご利用案内</button><button data-m="tokusho">特定商取引法に基づく表記</button><button data-m="voice">ご意見・ご提案</button></div>
@@ -77,16 +77,15 @@ ${S && S.dead ? `<section class="panel"><h2>前回の人生</h2><p>${esc(S.name.
   function drawFunnel() {
     const el = document.getElementById('fun'); if (!el || !funnel) return;
     const f = funnel;
-    const rows = [
-      ['生まれた人 → 大学に進む', f.uni / f.n, '推定'],
-      ['大学生 → 在学中にコンサルを志す', f.asp / Math.max(1, f.uni), '仮定'],
-      ['志した大学生 → 新卒でファームに入る', f.ng / Math.max(1, f.asp), '仮定'],
-      ['新卒で入らなかった大卒 → 中途で入る', f.mid / Math.max(1, f.workers), '仮定'],
-      ['ファームに入った人 → マネージャーになる', f.mgr / Math.max(1, f.ent), '仮定'],
-      ['マネージャー → パートナーになる', f.ptr / Math.max(1, f.mgr), '仮定']
+    const N = Math.max(1, f.ent);
+    const groups = [
+      ['入り方', [['新卒で入る', f.ng / N], ['中途で入る', f.mid / N]]],
+      ['入った年齢', [['24歳まで', f.ages[0] / N], ['25〜29歳', f.ages[1] / N], ['30〜34歳', f.ages[2] / N], ['35〜39歳', f.ages[3] / N], ['40歳から', f.ages[4] / N]]],
+      ['最初のファーム', D.CAT_ORDER.map(c => [D.CATS[c].n, (f.cats[c] || 0) / N])],
+      ['どこまで上がるか（前の段階が分母・対数目盛）', [['入社 → コンサルタント', f.c1 / N, 1], ['コンサルタント → マネージャー', f.mgr / Math.max(1, f.c1), 1], ['マネージャー → パートナー', f.ptr / Math.max(1, f.mgr), 1], ['パートナー → 代表', f.top / Math.max(1, f.ptr), 1]]]
     ];
     const lg = p => p <= 0 ? 0 : Math.max(3, (Math.log10(p) + 3) / 3 * 100);
-    el.innerHTML = rows.map(r => `<div class="r"><span class="lab">${esc(r[0])} ${badge(r[2])}</span><span class="val">${(r[1] * 100).toFixed(r[1] < 0.1 ? 1 : 0)}%</span><div class="bar"><i style="width:${lg(r[1])}%"></i></div></div>`).join('') + `<p class="note">${man(f.n)}人の人生を、いまの設定のモデルで試算した値です${badge('モデル')}。</p>`;
+    el.innerHTML = groups.map(g => `<h3 style="font-size:16px;margin-top:8px">${esc(g[0])} ${badge('仮定')}</h3>` + g[1].map(r => `<div class="r"><span class="lab">${esc(r[0])}</span><span class="val">${(r[1] * 100).toFixed(r[1] < 0.1 ? 1 : 0)}%</span><div class="bar"><i style="width:${r[2] ? lg(r[1]) : r[1] * 100}%"></i></div></div>`).join('')).join('') + `<p class="note">${man(f.n)}人の人生を、このゲームのモデルで試算した値です${badge('モデル')}。</p>`;
   }
   function spinDemo() {
     const pool = funnel ? funnel.samples : [];
@@ -162,6 +161,7 @@ ${S && S.dead ? `<section class="panel"><h2>前回の人生</h2><p>${esc(S.name.
 <div><dt>家の暮らし向き</dt><dd><span class="dots">${'●'.repeat(S.cls)}${'○'.repeat(5 - S.cls)}</span> 5段階中${S.cls}<small>${badge('仮定')}</small></dd></div>
 <div><dt>親の仕事</dt><dd>${esc(S.parent)}</dd></div>
 <div><dt>英語に触れる環境</dt><dd>${S.engEnv ? 'あり' : 'とくにない'}<small>${badge('仮定')}</small></dd></div>
+<div><dt>コンサルに入る時期</dt><dd>？？？<small>新卒か、中途か。どこかで必ず入ります</small></dd></div>
 <div><dt>地元のコンサルの求人</dt><dd>${metro ? '多い（都市部）' : '少ない（地方）'}<small>都市部ほどファームに近い ${badge('仮定')}</small></dd></div>
 <div><dt>平均寿命（${S.sex === 'm' ? '男性' : '女性'}）</dt><dd>${life}年<small>令和5年簡易生命表 ${badge('実測')}</small></dd></div>
 <div><dt>素質</dt><dd>${pot ? '？？？' : '表に出ません'}<small>${pot ? '人生の中で、少しずつ分かっていきます' : '通常モード'}</small></dd></div>
@@ -385,7 +385,7 @@ ${d.opts.map((o, i) => `<button class="opt" data-i="${i}"><span class="n">${i + 
       const f = coh.inCons[S.age] / coh.n;
       g += `<line x1="${x(S.age)}" x2="${x(S.age)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--ink)" stroke-dasharray="3 3"/>`;
       if (f > 0) g += `<circle cx="${x(S.age)}" cy="${y(f)}" r="4" fill="var(--ink)"/>`;
-      note.textContent = coh.ever ? `${S.age}歳では約${(f * 100).toFixed(f < 0.01 ? 2 : 1)}%（同じ条件の${man(coh.n)}人の試行）。一度でもコンサルとして働いた人は${(coh.ever / coh.n * 100).toFixed(1)}%。` : 'この条件では、1,000人の試行でコンサルとして働いた人はいませんでした。';
+      { const ag = coh.ages.slice().sort((p, q) => p - q); note.textContent = `${S.age}歳では約${(f * 100).toFixed(f < 0.01 ? 2 : 1)}%（同じ条件の${man(coh.n)}人の試行）。全員がどこかでコンサルを経由し、入った年齢の真ん中は${ag[ag.length >> 1]}歳でした。`; }
     } else note.textContent = `同じ条件の試行を計算しています…${Math.round(cohP * 100)}%`;
     svg.innerHTML = g;
   }
@@ -454,13 +454,11 @@ ${d.opts.map((o, i) => `<button class="opt" data-i="${i}"><span class="n">${i + 
     document.body.appendChild(el); el.querySelector('.skip').focus();
   }
   function reachLine(S) {
-    if (S.cons.years) return `いちばん遠くまで行ったコンサルの道は「${D.STAGES[S.maxStage]}」。`;
-    if (S.aspire) return 'コンサルを志しましたが、ファームの扉は開きませんでした。';
-    return 'コンサルとは縁のない道を歩きました。';
+    return `${S.cons.startAge}歳で${S.cons.entry === '新卒' ? '新卒として' : '中途で'}ファームに入り、いちばん遠くまで行ったコンサルの道は「${D.STAGES[S.maxStage]}」。`;
   }
   function epitaph() {
     const days = Math.round(S.age * 365.25 / 10) * 10;
-    const kind = S.cons.years ? 'コンサルとともにあった' : S.aspire ? 'コンサルに憧れた' : '自分の道を歩いた';
+    const kind = S.cons.years >= 15 ? 'コンサルとともにあった' : 'コンサルを通り抜けた';
     const el = document.createElement('div'); el.className = 'cut'; el.style.cursor = 'default';
     el.innerHTML = `<button class="skip">閉じる</button><div class="in"><p class="t">${esc(S.name.join(' '))}</p><p class="a">${S.birthYear} – ${S.birthYear + S.age}</p><p class="s" style="font-size:17px;margin-top:18px">${esc(S.pref)}に生まれ、${S.age}年、日数にしておよそ${man(days)}日を生きました。</p><p class="s" style="font-size:17px">${esc(reachLine(S))}</p><p class="s" style="font-size:17px">一度きりの、${kind}人生でした。</p><button class="btn pri" id="toRec" style="margin-top:24px">記録を見る</button></div>`;
     document.body.appendChild(el);
@@ -479,7 +477,7 @@ ${d.opts.map((o, i) => `<button class="opt" data-i="${i}"><span class="n">${i + 
       t.push(`${S.cons.startAge}歳で${f0.org}（${D.CATS[f0.cat].n}）に${S.cons.entry}で入り、${D.RANKS[Math.max(0, S.cons.maxRank)]}まで進みました。`);
       if (S.cons.firms.length > 1) t.push(`在籍したファームは${S.cons.firms.length}社です。`);
       if (S.cons.endAge) t.push(`${S.cons.endAge}歳でコンサルを離れました。`);
-    } else if (S.aspire) t.push('コンサルを志しましたが、入ることはありませんでした。');
+    }
     const lj = CL.jobLabel(S); if (lj && lj !== 'コンサルタント') t.push(`最後は${lj}として働きました。`);
     if (S.fam.spouse || S.fam.divorced) t.push(S.fam.kids.length ? `結婚し、${S.fam.kids.length}人の子どもを育てました。` : '結婚しました。');
     t.push(`最期は${S.death.loc}で暮らしていました。${S.age}歳のとき、${S.death.cause}で亡くなりました。`);
@@ -543,7 +541,7 @@ ${fact('コンサル後の歩み', esc(postC))}
 <section class="panel"><div class="ep"><h2>「${esc(S.ep)}」</h2><p>${esc(S.af)}</p></div>
 <h3 style="margin-top:16px">この段階まで届く頻度 ${badge('モデル')}</h3><p>${reachP == null ? `同じ条件の試行を計算しています…${Math.round(cohP * 100)}%` : `同じ条件で生まれた${man(coh.n)}人のうち、「${esc(D.STAGES[S.maxStage])}」以上に届いたのは<b>${(reachP * 100).toFixed(reachP < 0.01 ? 2 : 1)}%</b>でした。`}</p>
 <h3 style="margin-top:16px">この人生の重大な出来事</h3><ol class="big5">${pickBig.map(l => `<li><span>${l.a}歳</span>${esc(l.t)}</li>`).join('')}</ol></section>
-<details class="panel"><summary>どこまで届いたか ${badge('モデル')}</summary>${coh ? `<p class="note">同じ条件で生まれた${man(coh.n)}人が、最後にたどり着いた段階の割合です。</p><div class="dist">${D.STAGES.map((n, i) => { const p = coh.dist[i] / coh.n; return `<div class="r ${i === S.maxStage ? 'me' : ''}"><span>${esc(D.STAGE_SHORT[i])}${i === S.maxStage ? '（この人生）' : ''}</span><div class="bar"><i style="width:${p > 0 ? Math.max(1, p * 100) : 0}%"></i></div><b>${(p * 100).toFixed(p < 0.01 ? 2 : 1)}%</b></div>`; }).join('')}</div>` : '<p class="note">計算しています…</p>'}</details>
+<details class="panel"><summary>どこまで届いたか ${badge('モデル')}</summary>${coh ? `<p class="note">同じ条件で生まれた${man(coh.n)}人が、最後にたどり着いた段階の割合です。</p><div class="dist">${D.STAGES.map((n, i) => { if (i < 2) return ''; const p = coh.dist[i] / coh.n; return `<div class="r ${i === S.maxStage ? 'me' : ''}"><span>${esc(D.STAGE_SHORT[i])}${i === S.maxStage ? '（この人生）' : ''}</span><div class="bar"><i style="width:${p > 0 ? Math.max(1, p * 100) : 0}%"></i></div><b>${(p * 100).toFixed(p < 0.01 ? 2 : 1)}%</b></div>`; }).join('')}</div>` : '<p class="note">計算しています…</p>'}</details>
 <details class="panel"><summary>たどった段階の割合</summary>${Object.keys(yrs).length ? `<p class="note">この人生で、それぞれの職位でコンサルをしていた年数です。</p><div class="dist">${Object.keys(yrs).map(k => `<div class="r"><span>${esc(D.STAGE_SHORT[k])}</span><div class="bar"><i style="width:${yrs[k] / S.age * 100}%"></i></div><b>${yrs[k]}年</b></div>`).join('')}</div>` : '<p>コンサルとして働いた年はありませんでした。</p>'}</details>
 <details class="panel"><summary>人生地図 1マス＝1年</summary><div class="lmap">${mapHtml(S, false)}</div><div class="mapleg"><span>0歳</span><span>濃いほど上の職位</span><span>99歳</span></div></details>
 ${S.table.length ? `<details class="panel"><summary>年度別の評価</summary><div class="tbl">${tableHtml(S.table)}</div></details>` : ''}

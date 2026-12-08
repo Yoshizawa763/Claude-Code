@@ -66,6 +66,7 @@
     S.tal = { brain: star(), social: star(), body: star() };
     S.growth = wpick(S, ['early', 'std', 'late', 'burst', 'stall'], g => ({ early: 20, std: 35, late: 15, burst: 15, stall: 15 })[g]);
     S.burstAt = 20 + Math.floor(rng(S) * 20);
+    S.entryBy = 25 + Math.floor(rng(S) * 18); // この年齢までに必ずコンサルに入る（仮定）
     S.age = 0; S.year = S.birthYear;
     S.st = { health: clamp(Math.round(55 + (S.tal.body - 5.5) * 3 + norm(S) * 5), 25, 80), happy: 60, rel: 55, know: 0 };
     S.ab = {}; AB.forEach(k => { S.ab[k] = 0; });
@@ -156,6 +157,7 @@
     else work(S);
 
     if (S.job.kind && !['retired', 'none'].includes(S.job.kind)) S.lastJob = { k: S.job.kind, org: S.job.org, t: S.job.title };
+    if (!S.cons.entry && S.job.started && !S.dec && S.age >= S.entryBy) S.dec = mkDyn(S, 'turn', { cats: CL.turnCats(S) });
     family(S);
     money(S);
     pending(S);
@@ -225,7 +227,7 @@
     growAb(S, 2.4 + (5 - t) * 0.15, f);
     const endAge = S.edu.grad ? 24 : 22;
     if (!S.aspire && a < endAge) {
-      const pa = [0.14, 0.08, 0.04, 0.025, 0.015, 0.01][t] * (S.parent === 'コンサルタント' ? 2 : 1) * (S.flags.intern ? 2 : 1);
+      const pa = [0.45, 0.35, 0.25, 0.18, 0.12, 0.08][t] * (S.parent === 'コンサルタント' ? 2 : 1) * (S.flags.intern ? 2 : 1);
       if (chance(S, pa)) { S.aspire = 1; S.flags.aspU = 1; setStage(S, 1); L(S, 'コンサルタントという仕事に興味を持ち、就職先として考え始めました。'); }
     }
     if (a < endAge) { if (chance(S, 0.6)) L(S, pick(S, D.FLAVOR.uni)); return; }
@@ -246,7 +248,7 @@
     const out = [];
     D.CAT_ORDER.forEach(c => {
       const C = D.CATS[c];
-      let p = sig((sc - C.thr) / 4) * C.tm[t] * 0.85;
+      let p = Math.min(0.95, sig((sc - C.thr) / 4) * C.tm[t] * 1.5);
       if (c === 'loc' && D.METRO.includes(S.loc)) p *= 0.4;
       if (chance(S, p)) out.push(c);
     });
@@ -447,7 +449,7 @@
     }
     if (j.kind === 'startup') {
       j.inc = 900;
-      if (chance(S, 0.05 + (sk - 50) * 0.002)) { const gain = Math.round(3000 + rng(S) * 40000); S.money.sav += gain; S.flags.ipo = 1; L(S, `会社が株式を上場しました。持ち株の価値は約${man(gain)}万円になりました。`, 1); cut(S, '会社が上場しました。', '鐘を鳴らした手が、少し震えていました。'); setJob(S, 'corp', j.org, '取締役', { rank: 5, big: 1 }); return; }
+      if (chance(S, Math.max(0.004, 0.015 + (sk - 50) * 0.001))) { const gain = Math.round(3000 + rng(S) * 40000); S.money.sav += gain; S.flags.ipo = 1; L(S, `会社が株式を上場しました。持ち株の価値は約${man(gain)}万円になりました。`, 1); cut(S, '会社が上場しました。', '鐘を鳴らした手が、少し震えていました。'); setJob(S, 'corp', j.org, '取締役', { rank: 5, big: 1 }); return; }
       if (chance(S, 0.11)) { L(S, `${j.org}は資金が尽き、解散しました。`, 1); ch(S, 'happy', -8); S.job = { kind: 'none', org: '', title: '', rank: 0, ry: 0, inc: 0, started: 1 }; return; }
       if (chance(S, 0.5)) L(S, pick(S, ['資金調達のピッチで、30社に断られました。', '最初の大口顧客が決まり、オフィスで歓声が上がりました。', '採用面接を一日に8件こなしました。']));
       return;
@@ -535,13 +537,14 @@
 
   /* ---------- 死亡 ---------- */
   function hazard(sex, age, health) {
-    const lnA = sex === 'm' ? -11.04 : -11.74;
+    const lnA = sex === 'm' ? -11.14 : -11.84;
     const h = Math.exp(lnA + 0.1 * age) * Math.exp((55 - health) / 45) + 0.00025;
     return 1 - Math.exp(-h);
   }
   CL.hazard = hazard;
   function deathCheck(S) {
     const a = S.age;
+    if (!S.cons.entry) return; // コンサルに入るまでは人生は終わらない（ゲームの前提）
     let q = hazard(S.sex, a, S.st.health) * (S.flags.checkup === 2 ? 1.25 : 1) * (S.fatigue > 85 && a < 60 ? 1.4 : 1);
     if (a >= 110) q = 1;
     if (!chance(S, q)) return;
@@ -596,7 +599,6 @@
   /* ---------- 終わり ---------- */
   function finalize(S) {
     const c = S.cons, mr = c.maxRank;
-    const lastJob = jobLabel(S);
     let ep, af;
     if (S.flags.top) { ep = 'ファームの頂点に立った人'; af = '最後まで、クライアントの隣に席があった。'; }
     else if (mr === 5 && c.firms.some(f => f.cat === 'gai')) { ep = '外資戦略のパートナーになった人'; af = '深夜の会議室の明かりを、ときどき懐かしく思い出した。'; }
@@ -605,12 +607,11 @@
     else if (S.flags.fgrow) { ep = '自分のファームを興した人'; af = '看板の文字は、最初に自分で書いたものだった。'; }
     else if (S.post.some(p => p.k === 'pe')) { ep = 'コンサルから投資の世界に移った人'; af = '数字の向こうにいる人の顔を、忘れなかった。'; }
     else if (mr >= 3) { ep = 'マネージャーとして案件を率いた人'; af = 'ホワイトボードの前に立つと、今でも背筋が伸びた。'; }
+    else if (c.startAge >= 36) { ep = '回り道の末にコンサルになった人'; af = '遠回りした年月が、提案書に深みを与えた。'; }
+    else if (c.entry === '新卒' && c.firms.length === 1 && (!c.endAge || c.endAge >= 58)) { ep = 'コンサル一筋で生きた人'; af = '同じビルの同じ窓から、季節が何十回も変わるのを見た。'; }
     else if (S.flags.localHelp) { ep = '町の会社の相談役になった人'; af = '商店街の誰もが、困ったときに名前を挙げた。'; }
-    else if (c.years > 0 && c.years < 3) { ep = 'コンサルを駆け抜けた人'; af = '短い在籍でも、考え方は一生残った。'; }
-    else if (c.years > 0) { ep = 'コンサルで鍛えられた人'; af = '「結論から話す」癖は、家族に笑われ続けた。'; }
-    else if (S.aspire) { ep = 'コンサルに憧れた人'; af = 'あの日の面接の問いを、ときどき思い出した。'; }
-    else if (S.age < 20) { ep = `${S.age}年を生きた人`; af = '短い時間に、たくさんの笑い声があった。'; }
-    else { ep = `${lastJob || '働き手'}として生きた人`; af = 'コンサルとは縁のない、穏やかな人生だった。'; }
+    else if (c.years < 3) { ep = 'コンサルを駆け抜けた人'; af = '短い在籍でも、考え方は一生残った。'; }
+    else { ep = 'コンサルで鍛えられた人'; af = '「結論から話す」癖は、家族に笑われ続けた。'; }
     S.ep = ep; S.af = af;
   }
   function jobLabel(S) {
@@ -629,7 +630,7 @@
 
   /* ---------- 同じ条件の試行 ---------- */
   CL.cohort = function (S0, n, onProg, onDone) {
-    const res = { n: 0, dist: new Array(8).fill(0), inCons: new Array(111).fill(0), alive: new Array(111).fill(0), ever: 0, years: 0 };
+    const res = { n: 0, dist: new Array(8).fill(0), inCons: new Array(111).fill(0), alive: new Array(111).fill(0), ever: 0, years: 0, ages: [] };
     let i = 0, stop = false;
     function chunk() {
       if (stop) return;
@@ -639,6 +640,7 @@
         CL.runToEnd(s);
         res.n++; res.dist[s.maxStage]++;
         if (s.cons.years) { res.ever++; res.years += s.cons.years; }
+        if (s.cons.startAge != null) res.ages.push(s.cons.startAge);
         for (let a = 0; a <= s.age && a < 111; a++) { res.alive[a]++; if (s.map[a] >= 2) res.inCons[a]++; }
       }
       onProg && onProg(i / n, res);
@@ -648,7 +650,7 @@
     return { stop: () => { stop = true; } };
   };
   CL.funnel = function (n, seed, done) {
-    const f = { n, uni: 0, asp: 0, ng: 0, workers: 0, mid: 0, ent: 0, mgr: 0, ptr: 0, top: 0, samples: [] };
+    const f = { n, uni: 0, asp: 0, ng: 0, workers: 0, mid: 0, ent: 0, c1: 0, mgr: 0, ptr: 0, top: 0, samples: [], ages: [0, 0, 0, 0, 0], cats: {} };
     let i = 0;
     function chunk() {
     const end = Math.min(n, i + 120);
@@ -659,11 +661,12 @@
       if (s.cons.entry === '新卒') f.ng++;
       if (s.cons.entry !== '新卒' && s.edu.uni) f.workers++;
       if (s.cons.entry === '中途') f.mid++;
-      if (s.cons.entry) f.ent++;
+      if (s.cons.entry) { f.ent++; const sa = s.cons.startAge; f.ages[sa < 25 ? 0 : sa < 30 ? 1 : sa < 35 ? 2 : sa < 40 ? 3 : 4]++; const fc = s.cons.firms[0].cat; f.cats[fc] = (f.cats[fc] || 0) + 1; }
+      if (s.cons.maxRank >= 1) f.c1++;
       if (s.cons.maxRank >= 3) f.mgr++;
       if (s.cons.maxRank >= 5) f.ptr++;
       if (s.flags.top) f.top++;
-      if (f.samples.length < 60) f.samples.push({ pref: s.pref, first: s.cons.firms[0] ? D.CATS[s.cons.firms[0].cat].sh : (s.post[0] ? labelOf(s.post[0].k) : '会社員'), top: D.STAGE_SHORT[s.maxStage] });
+      if (f.samples.length < 60) f.samples.push({ pref: s.pref, first: s.cons.firms[0] ? `${D.CATS[s.cons.firms[0].cat].sh}・${s.cons.startAge}歳` : '—', top: D.STAGE_SHORT[s.maxStage] });
     }
     if (i < n) setTimeout(chunk, 0); else done(f);
     }

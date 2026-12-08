@@ -221,7 +221,7 @@
     go: (S, i) => { S.flags.checkup = i === 2 ? 2 : 1; if (i === 0) { ch(S, 'health', 4); return '再検査を受け、早いうちに治療を始めました。'; } if (i === 1) { ch(S, 'health', 6); ch(S, 'happy', 2); return '酒を控え、毎朝歩くようにしてから再検査を受けました。'; } ch(S, 'health', -3); return '再検査は後回しにしました。封筒は机の引き出しにしまったままです。'; }
   };
   E.localhelp = {
-    when: S => S.cons.years > 0 && S.age >= 58 && S.age <= 76 && (S.job.kind === 'retired' || S.job.kind === 'freelance'), w: 3, title: '町の会社の相談',
+    when: S => S.cons.years > 0 && S.tal.social >= 7 && S.age >= 58 && S.age <= 76 && (S.job.kind === 'retired' || S.job.kind === 'freelance'), w: 0.7, title: '町の会社の相談',
     body: S => '近所の町工場の社長から、「後継ぎのことで相談に乗ってほしい」と頼まれました。お礼はほとんど出せないそうです。',
     opts: () => [{ t: '無償で引き受ける', s: '地域の役に立てるが、時間は取られる', a: 3 }, { t: '少額の顧問料で引き受ける', s: 'けじめはつくが、相手には負担になる', a: 1 }, { t: '若い専門家を紹介する', s: '自分は関わらない', a: 1 }],
     go: (S, i) => { if (i <= 1) { S.flags.localHelp = 1; ch(S, 'happy', 6); ch(S, 'rel', 5); return '週に一度、工場の事務所で社長と後継ぎの相談をしました。2年後、息子さんが会社を継ぎました。'; } return '知り合いの若い中小企業診断士を紹介しました。'; }
@@ -238,8 +238,34 @@
   E.offer = {
     cat: '大きな選択', title: '内定先を選ぶ',
     body: S => `就職活動が終わりました。手元にある内定は次のとおりです。どこで社会人の一歩目を踏み出しますか。`,
-    opts: (S, d) => d.offers.map(c => ({ t: `${D.CATS[c].n}に入る`, s: CAT_SUB[c], a: D.CATS[c].pres + 1 })).concat([{ t: '事業会社に就職する', s: 'コンサルの内定は辞退する', a: 0.4 }]),
+    opts: (S, d) => d.offers.map(c => ({ t: `${D.CATS[c].n}に入る`, s: CAT_SUB[c], a: D.CATS[c].pres + 1 })).concat([{ t: '事業会社に就職する', s: 'コンサルの内定は辞退する。いつかまた機会は来る', a: 0.4 }]),
     go: (S, i, d) => { if (i < d.offers.length) { CL.joinConsult(S, d.offers[i], '新卒', 0); return ''; } CL.startOtherJob(S, 'uni'); return 'コンサルの内定を辞退し、事業会社に就職しました。'; }
+  };
+  // 期限の年齢までにコンサルに入っていない人生に必ず出る、コンサルへの転身
+  CL.turnCats = function (S) {
+    const t = S.edu.uni ? S.edu.uni.t : 6;
+    const sc = avgAb(S) * 0.5 + S.ab.logic * 0.25 + S.ab.industry * 0.25;
+    const p = c => { const K = D.CATS[c]; const tm = t >= 6 ? (K.pres <= 2 ? 0.8 : 0.1) : Math.min(1, K.tm[t] * 1.6); return sig((sc - (K.thr + 3)) / 5) * tm; };
+    const order = D.CAT_ORDER.slice().sort((a, b) => D.CATS[b].pres - D.CATS[a].pres);
+    const out = [];
+    const reach = order.find(c => p(c) >= 0.3 && chance(S, 0.7));
+    if (reach) out.push(reach);
+    order.filter(c => !out.includes(c) && p(c) >= 0.5).forEach(c => { if (out.length < 2 && chance(S, 0.6)) out.push(c); });
+    ['loc', 'bou', 'it', 'think', 'sogo'].forEach(c => { if (out.length < 3 && !out.includes(c) && chance(S, 0.5)) out.push(c); });
+    ['loc', 'bou', 'it'].forEach(c => { if (out.length < 3 && !out.includes(c)) out.push(c); });
+    return out.slice(0, 3);
+  };
+  const TURN_WHY = ['部署の再編をきっかけに', '取引先の担当だったコンサルタントの紹介で', '社内の改善プロジェクトで成果を出したのをきっかけに', '大学の同級生に誘われて', '転職エージェントの熱心な説得で'];
+  E.turn = {
+    cat: '大きな選択', title: 'コンサルへの転身',
+    body: S => `${S.age}歳。${S.job.org ? S.job.org + 'での' : ''}仕事にひと区切りが見えてきたころ、${pick(S, TURN_WHY)}、コンサルティングファームから声がかかりました。これまでの経験を、外から会社を支える仕事に生かせそうです。どこに移りますか。`,
+    opts: (S, d) => d.cats.map(c => ({ t: `${D.CATS[c].n}に入る`, s: CAT_SUB[c], a: D.CATS[c].pres + 1 })),
+    go: (S, i, d) => {
+      const sc = avgAb(S) * 0.5 + S.ab.logic * 0.25 + S.ab.industry * 0.25;
+      const rank = S.age < 30 ? 1 : S.age < 36 ? (sc > 46 ? 2 : 1) : sc > 50 ? 3 : 2;
+      CL.joinConsult(S, d.cats[i], '中途', rank);
+      return '';
+    }
   };
   E.mid = {
     cat: '大きな選択', title: S => S.cons.years ? '出戻りの誘い' : '中途採用の誘い',
@@ -330,7 +356,7 @@
       if (i === 2) { S.job.ry = Math.max(0, S.job.ry - 1); return '今年の選考は見送ることにしました。'; }
       const k = i === 0 ? (S.st.rel * 0.5 + S.ab.present * 0.5) : (S.ab.industry * 0.6 + S.ab.logic * 0.4);
       S.fatigue = CL.clamp(S.fatigue + 8, 0, 100);
-      if (chance(S, sig((k - 56) / 6))) { CL.promote(S); return 'パートナーへの昇進が決まりました。'; }
+      if (chance(S, sig((k - 52) / 6))) { CL.promote(S); return 'パートナーへの昇進が決まりました。'; }
       ch(S, 'conf', -6); return 'パートナー選考では、今回は見送りとなりました。';
     }
   };
