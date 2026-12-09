@@ -194,9 +194,11 @@ ${S && S.dead ? `<section class="panel"><h2>前回の人生</h2><p>${esc(S.name.
     if (view !== 'play' || paused || cutQ.length || popQ.length || (S.dec && !S.decMin) || S.dead) return;
     timer = setTimeout(() => { CL.step(S); after(); loop(); }, msPerYear());
   }
+  // 受験・就活の結果（r があるもの）はいつも出す。昇格・転職などは設定で止めないようにできる
+  const wantPop = m => !!m.r || !store.popOff;
   function after() {
     if (S.cut.length) { cutQ.push(...S.cut); S.cut = []; }
-    if (S.pop && S.pop.length) { if (!store.popOff) popQ.push(...S.pop); S.pop = []; }
+    if (S.pop && S.pop.length) { popQ.push(...S.pop.filter(wantPop)); S.pop = []; }
     save(); upd();
     if (popQ.length) showPop();
     else if (cutQ.length) showCut();
@@ -229,7 +231,7 @@ ${S && S.dead ? `<section class="panel"><h2>前回の人生</h2><p>${esc(S.name.
 </aside></div></div>`;
     app.querySelectorAll('.sp[data-s]').forEach(b => b.onclick = () => { speed = +b.dataset.s; paused = false; app.querySelectorAll('.sp[data-s]').forEach(x => x.setAttribute('aria-pressed', x === b)); updPause(); loop(); });
     document.getElementById('pause').onclick = () => { paused = !paused; updPause(); loop(); };
-    document.getElementById('toDec').onclick = () => { if (S.dec && !S.decMin) return; S.decMin = 0; let n = 0; while (!S.dead && !S.dec && n++ < 120) { CL.step(S); if (S.cut.length || (!store.popOff && S.pop && S.pop.length)) break; } after(); loop(); };
+    document.getElementById('toDec').onclick = () => { if (S.dec && !S.decMin) return; S.decMin = 0; let n = 0; while (!S.dead && !S.dec && n++ < 120) { CL.step(S); if (S.cut.length || (S.pop && S.pop.some(wantPop))) break; } after(); loop(); };
     document.getElementById('autoBtn').onclick = () => { S.auto = S.auto ? 0 : 1; if (S.auto && S.dec) CL.resolve(S, CL.autoIndex(S, S.dec), false); after(); loop(); };
     document.getElementById('themeBtn2').onclick = toggleTheme;
     document.getElementById('stopBtn').onclick = () => { save(); renderTitle(); };
@@ -242,7 +244,7 @@ ${S && S.dead ? `<section class="panel"><h2>前回の人生</h2><p>${esc(S.name.
   function drawMenu() {
     const m = document.getElementById('menu');
     if (!menuOpen) { m.innerHTML = ''; return; }
-    m.innerHTML = `<div class="menu" role="menu"><button data-a="title">最初の画面へ（保存して中断）</button><button data-a="quit">この人生をやめる</button><button data-a="pop">転機で画面を止める：${store.popOff ? 'オフ' : 'オン'}</button><button data-a="stats">統計と出典</button></div>`;
+    m.innerHTML = `<div class="menu" role="menu"><button data-a="title">最初の画面へ（保存して中断）</button><button data-a="quit">この人生をやめる</button><button data-a="pop">昇格・転職などで画面を止める：${store.popOff ? 'オフ' : 'オン'}</button><button data-a="stats">統計と出典</button></div>`;
     m.querySelectorAll('button').forEach(b => b.onclick = () => { menuOpen = false; const a = b.dataset.a; if (a === 'pop') { store.popOff = !store.popOff; save(); return; } if (a === 'title') { save(); renderTitle(); } else if (a === 'quit') { S = null; save(); renderTitle(); } else { save(); location.hash = 'stats'; } });
   }
   function updPause() { const b = document.getElementById('pause'); if (b) { b.textContent = paused ? '▶' : '❚❚'; b.setAttribute('aria-label', paused ? '再生' : '一時停止'); } }
@@ -470,13 +472,13 @@ ${f('事業会社の最高職位', S.biz ? esc(S.biz.t) : '—', S.biz ? `${esc(
     const el = document.createElement('div'); el.className = 'popm'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', '人生の転機');
     el.innerHTML = `<div class="pcard"><p class="ph">${items[0].a}歳 · 人生の転機</p>${items.map(m => `<div class="pi">${ktag(m.k)}<h3>${esc(m.h)}</h3>${m.r ? xres(m) : ''}${ft(m) ? `<p class="ft">${ft(m)}</p>` : ''}${m.o ? `<p class="po">${esc(m.o)}</p>` : ''}${m.s ? `<p class="ps">${esc(m.s)}</p>` : ''}</div>`).join('')}
 ${items.some(m => !m.r) || S.cons.entry ? `<div class="pmini">${careerSum(S)}${timeline(S, true)}</div>` : ''}
-<div class="row"><button class="btn" id="popOff">このあと止めない</button><button class="btn pri" id="popGo">続ける</button></div></div>`;
+<div class="row">${items.some(m => !m.r) ? '<button class="btn" id="popOff">昇格・転職などは止めない</button>' : ''}<button class="btn pri" id="popGo">続ける</button></div>${items.some(m => !m.r) ? '<p class="note" style="margin:8px 0 0">受験と就職活動・転職活動の結果は、いつも表示します。</p>' : ''}</div>`;
     document.body.appendChild(el);
     const go = () => { el.remove(); document.removeEventListener('keydown', kd, true); if (cutQ.length) showCut(); else if (S.dead) endLife(); else loop(); };
     const kd = e => { if (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); go(); } };
     document.addEventListener('keydown', kd, true);
     el.querySelector('#popGo').onclick = go;
-    el.querySelector('#popOff').onclick = () => { store.popOff = true; save(); go(); };
+    const po = el.querySelector('#popOff'); if (po) po.onclick = () => { store.popOff = true; save(); go(); };
     el.querySelector('#popGo').focus();
   }
   function showCut() {
